@@ -30,7 +30,7 @@
       <input type="text" name="total" value="{{last_form['total']}}" readonly>
     </form>
     <script>
-      var element = document.body;
+      const element = document.body;
       if (window.sessionStorage.getItem('Mode') === 'dark') {
         element.classList.toggle("dark-mode");
       }

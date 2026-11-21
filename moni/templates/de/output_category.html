@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ausgabe</title>
+    <link rel="stylesheet" href="{{ request.url_for('static', path='css/style.css') }}">
+  </head>
+  <body>
+    <div class="icon-moni" onclick="window.location.href='/dashboard'"><h1>MONI<h1></div>
+    <h1>Ausgabe: Kategorie</h1>
+    <h2>Wählen Sie die aufzulistenden Kategorien aus, um fortzufahren.</h2>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <form class="place-grid" id="output_category_form" method="post" action="/output_category">
+      {% for category in store.keys() %}
+        <button style="font-size : 2dvw; width: 8dvw; height: 6dvw; background-color: {{settings['Color-'~category]}}" type="button">{{category}}</button>
+      {% endfor %}
+    </form>
+  </body>
+  <script>
+    const element = document.body;
+    if (window.sessionStorage.getItem('Mode') === 'dark') {
+      element.classList.toggle("dark-mode");
+    }
+
+    const scrollKey = "scrollPosition:" + window.location.pathname; // window.location.pathname for side spesific scroll position
+    document.getElementById("order_place-form").addEventListener("submit", () => {
+      window.sessionStorage.setItem(scrollKey, window.scrollY);
+    });
+
+    const savedPosition = sessionStorage.getItem(scrollKey);
+    if (savedPosition !== null){
+      history.scrollRestoration = "manual"; // there is maunal and auto sdo manaul means the script does it or not but not the browaser itself :)
+      window.addEventListener("load", () => { // wait with sroll until side is loaded completle
+        window.scrollTo(0, Number(savedPosition));
+        sessionStorage.removeItem(scrollKey);
+      });
+    };
+  </script>
+</html>

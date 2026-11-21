@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bestand setzen</title>
+    <link rel="stylesheet" href="{{ request.url_for('static', path='css/style.css') }}">
+  </head>
+  <body>
+    <div class="icon-moni" onclick="window.location.href='/dashboard'"><h1>MONI<h1></div>
+    <h1>Bestand setzen</h1>
+    <h2>Hier können sie einen Bestand für die Artikel im Inventar / Lager setzen.</h2>
+    <p>Setzen Sie die Bestände sorgfälltig...</p>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <form method="post" action="/set_stock">
+      <label>Artikel:</label>
+      <label>Bestand:</label>
+      <label>Neuer Bestand:</label>
+      <span class="grid-spacer"></span>
+      {% for item_dict in assortment %}
+        <input id="{{item_dict['item']}}_item" value="{{item_dict['item']}}" readonly>
+        <input type="number" id="{{item_dict['item']}}_value" value="{{item_dict['stock']}}" readonly>
+        <input type="number" name="{{item_dict['item']}}" id="{{item_dict['item']}}_new_value" value="{{item_dict['stock']}}" min="0" max="8192" step="1" required>
+        <span class="grid-spacer"></span>
+      {% endfor %}
+      <span class="grid-spacer"></span> 
+      <span class="grid-spacer"></span> 
+      <span class="grid-spacer"></span>
+      <button type="submit">Bestand setzen</button>
+    </form>
+    <script>
+      const element = document.body;
+      if (window.sessionStorage.getItem('Mode') === 'dark') {
+        element.classList.toggle("dark-mode");
+      }
+    </script>
+  </body>
+</html>

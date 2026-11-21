@@ -38,7 +38,7 @@ def print_order(order_key, address=None): #https://python-escpos.readthedocs.io/
     printer.textln("-" * int(settings_dict['Bon_Row_Chars']))
     printer.set(bold = True, custom_size=True, width=2, height=2)
     for item in order['items']:
-        printer.textln(f'{item['quantity']}x {item['item']} # {item['custom']}')
+        printer.textln(f'{item['count']}x {item['item']} # {item['custom']}')
 
     printer.set(bold=False, custom_size=True, width=1, height=1)
     printer.textln("-" * int(settings_dict['Bon_Row_Chars']))
@@ -67,7 +67,7 @@ def print_output(output, address): #https://python-escpos.readthedocs.io/en/late
     printer.textln("-" * int(settings_dict['Bon_Row_Chars']))
     printer.set(bold = True, custom_size=True, width=2, height=2)
     for item in output:
-        printer.textln(f'{item['quantity']}x {item['item']}')
+        printer.textln(f'{item['count']}x {item['item']}')
 
     printer.set(bold=False, custom_size=True, width=1, height=1)
     printer.textln("-" * int(settings_dict['Bon_Row_Chars']))
@@ -111,6 +111,18 @@ def print_message(message, address): #https://python-escpos.readthedocs.io/en/la
     printer.textln("-" * int(settings_dict['Bon_Row_Chars']))
     printer.cut(mode='PART', feed=False)
     printer.close()
+
+def update_producable():
+    all_item_dicts = [item_dict for item_dict_list in inventory.values() for item_dict in item_dict_list] # list off all item dict / items with their properties
+    for good_dict_list in store.values(): # loop over categorys
+        for good_dict in good_dict_list: # loop over goods
+            producable = set()
+            for ingredient, amount in good_dict['recipe'].items():
+                for item_dict in all_item_dicts:
+                    if item_dict['item'] == ingredient:
+                        producable.add(item_dict['stock'] / amount)
+
+            good_dict['producable'] = min(producable)
 
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.connect(("8.8.8.8", 80))
@@ -160,7 +172,13 @@ try:
     with open("/workspace/data/inventory.json", "r", encoding="utf-8") as inventory_file:
         inventory = json.load(inventory_file)
 
-except: inventory = {}
+except: inventory = dict()
+
+try:
+    with open('/workspace/data/store.json', "r", encoding="utf-8") as store_file:
+        store = json.load(store_file)
+
+except: store = dict()
 
 try:
     with open("/workspace/data/flow_log.json", "r", encoding="utf-8") as flow_log_file:
@@ -168,7 +186,7 @@ try:
     
     flow_log = {int(k): v for k, v in flow_log.items()} # because key are streings after loding but int wen createt thru the system
 
-except: flow_log = {0: {'time': datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type': 'init', 'role': 'System', 'user': 'System', 'category':'Init', 'item': 'Init', 'quantity': '0', 'value': '0'}} # need init entry becaus counts with last entry...
+except: flow_log = {0: {'time': datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type': 'init', 'role': 'System', 'user': 'System', 'cat_comp':'Init', 'item_good': 'Init', 'quantity': '0', 'value': '0'}} # need init entry becaus counts with last entry...
 
 try:
     with open("/workspace/data/order_history.json", "r", encoding="utf-8") as order_history_file:
@@ -176,7 +194,7 @@ try:
     
     order_history = {int(k): v for k, v in order_history.items()} # because key are strings after loding but int wen createt thru the system
 
-except: order_history = {0: {'place':'init', 'category':'Init', 'items':[{'category':'Init', 'item':'Init', 'quantity':'2', 'custom':'No real Order'},{'category':'Init_1', 'item':'Init_1', 'quantity':'1', 'custom':'No real Order'},{'category':'Init_2', 'item':'Init_2', 'quantity':'3', 'custom':'No real Order'}], 'negotiator':'System_n', 'organizer':'System_o' ,'issuer':'System_i', 'ordered':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'prepared':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'issued':datetime.now().strftime("%Y-%m-%dT%H:%M")}}
+except: order_history = {0: {'place':'init', 'category':'Init', 'items':[{'category':'Init', 'item':'Init', 'count':'2', 'custom':'No real Order'},{'category':'Init_1', 'item':'Init_1', 'count':'1', 'custom':'No real Order'},{'category':'Init_2', 'item':'Init_2', 'count':'3', 'custom':'No real Order'}], 'negotiator':'System_n', 'organizer':'System_o' ,'issuer':'System_i', 'ordered':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'prepared':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'issued':datetime.now().strftime("%Y-%m-%dT%H:%M")}}
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -193,7 +211,6 @@ def root():
 def login_get(request: Request):
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html")
 
-
 @app.post("/login")
 def login_post(request: Request, role: str = Form(...), user: str = Form(...), password: str = Form(...)):
     
@@ -209,38 +226,39 @@ def login_post(request: Request, role: str = Form(...), user: str = Form(...), p
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
 
-
 @app.get("/dashboard")
 def dashboard(request: Request):
     role = request.cookies.get("role")
     password = request.cookies.get("password")
     user = request.cookies.get("user")
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/dashboard.html", {"role": role, "user": user, "inventory":inventory, "settings": settings_dict})
-
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/dashboard.html", {"role": role, "user": user, "inventory":inventory, "store":store, "settings": settings_dict})
 
 @app.post("/dashboard")
-def dashboard_post(request: Request, category: str = Form(...), action: str = Form(...)):
+async def dashboard_post(request: Request):
     role = request.cookies.get("role")
     password = request.cookies.get("password")
     user = request.cookies.get("user")
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
 
-    cat_param = quote_plus(category)
-    if action == "Output":
-        response = RedirectResponse(url=f"/output?category={cat_param}", status_code=status.HTTP_303_SEE_OTHER)
-    
-    if action == "Return":
-        response = RedirectResponse(url=f"/return?category={cat_param}", status_code=status.HTTP_303_SEE_OTHER)
+    form = await request.form()
+    task = form.get("task")
+    compartment = form.get("compartment", False) # second value is default 
+    category = form.get("category", False) # second value is default
+    if compartment: comp_param = quote_plus(compartment)
+    if category: cat_param = quote_plus(category)
 
-    if action == "Set_Value":
-        response = RedirectResponse(url=f"/set_value?category={cat_param}", status_code=status.HTTP_303_SEE_OTHER)
+    if task == "Output":
+        response = RedirectResponse(url=f"/output?category={cat_param}", status_code=status.HTTP_303_SEE_OTHER)
+
+    if task == "Set_Stock": response = RedirectResponse(url=f"/set_stock?compartment={comp_param}", status_code=status.HTTP_303_SEE_OTHER)
+    if task == "Set_Value": response = RedirectResponse(url=f"/set_value?compartment={comp_param}", status_code=status.HTTP_303_SEE_OTHER)
+    if task == "Set_Price": response = RedirectResponse(url=f"/set_price?category={cat_param}", status_code=status.HTTP_303_SEE_OTHER)
 
     response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
     response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
 
 @app.get("/logout")
 def logout():
@@ -250,7 +268,6 @@ def logout():
     response.delete_cookie("user")
     return response
 
-
 @app.get("/input")
 def input(request: Request):
     role = request.cookies.get("role")
@@ -259,38 +276,40 @@ def input(request: Request):
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login")
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/input.html", {"inventory": inventory})
 
-
 @app.post("/input")
-def input_post(request: Request, category: str = Form(...), item: str = Form(...), quantity: str = Form(...)):
+async def input_post(request: Request):
     role = request.cookies.get("role")
     password = request.cookies.get("password")
     user = request.cookies.get("user")
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
 
-    category = category.strip()
-    item = item.strip()
+    form = await request.form()
+    compartment = form.get("compartment")
+    item = form.get("item")
+    count = form.get("count")
 
-    if category not in inventory.keys(): 
-        inventory[category] = list()
+    if compartment not in inventory.keys(): 
+        inventory[compartment] = list()
         place_added = False
         for key in list(place_dict.keys()):
             if 'cat' in key and not place_added: 
-                place_dict[category] = place_dict.pop(key)
+                place_dict[compartment] = place_dict.pop(key)
                 place_added = True
 
             else: place_dict[key] = place_dict.pop(key)
 
-    if item not in [id['item'] for id in inventory[category]]:
-        inventory[category].append({'item':item,'quantity':0,'ordered':0,'value':0})
+    if item not in [item_dict['item'] for item_dict in inventory[compartment]]:
+        inventory[compartment].append({'item':item,'stock':0,'value':0})
 
-    for id in inventory[category]:
-        if id['item'] == item:
-            id['quantity'] += int(quantity)
+    for item_dict in inventory[compartment]:
+        if item_dict['item'] == item:
+            item_dict['stock'] += int(count)
 
-    print(inventory[category])
+    print(inventory[compartment])
+    update_producable()
 
     n = int(next(reversed(flow_log)))
-    flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':'Input', 'role':role, 'user': user, 'category':category, 'item':item, 'quantity':quantity}
+    flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':'Input', 'role':role, 'user': user, 'cat_comp':compartment, 'item_good':item, 'quantity':count}
 
     with open("/workspace/data/place.json", "w", encoding="utf-8") as place_file:
         json.dump(place_dict, place_file, ensure_ascii=False, indent=2)
@@ -307,14 +326,111 @@ def input_post(request: Request, category: str = Form(...), item: str = Form(...
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
 
+@app.get("/production")
+def production(request: Request):
+    role = request.cookies.get("role")
+    password = request.cookies.get("password")
+    user = request.cookies.get("user")
+    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login")
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/production.html", {"inventory": inventory, "store":store})
 
-@app.get("/set_value")
-def set_value(request: Request, category: str):
+@app.post("/production")
+async def production_post(request: Request):
     role = request.cookies.get("role")
     password = request.cookies.get("password")
     user = request.cookies.get("user")
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/set_value.html", {"assortment": inventory[category]})
+
+    form = await request.form()
+    print(form.get('amount_0'))
+    category = form.get("category")
+    good = form.get("good")
+
+    if category not in store.keys(): 
+        store[category] = list()
+        place_added = False
+        for key in list(place_dict.keys()):
+            if 'cat' in key and not place_added: 
+                place_dict[category] = place_dict.pop(key)
+                place_added = True
+
+            else: place_dict[key] = place_dict.pop(key)
+
+    recipe = dict()
+    for i in range(10):
+        ingredient = form.get(f"ingredient_{i}")
+        amount = float(form.get(f"amount_{i}"))
+        if amount > 0: recipe[ingredient] = amount # becaus just ingredient and amount here ingredeint as key and amount as value
+
+    if good not in [good_dict['good'] for good_dict in store[category]]:
+            store[category].append({'good':good,'recipe':recipe,'producable':0,'ordered':0,'price':0})
+
+    update_producable()
+    print(store[category])
+
+    with open("/workspace/data/place.json", "w", encoding="utf-8") as place_file:
+        json.dump(place_dict, place_file, ensure_ascii=False, indent=2)
+
+    with open("/workspace/data/store.json", "w", encoding="utf-8") as store_file:
+        json.dump(store, store_file, ensure_ascii=False, indent=2)
+
+    response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
+    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
+    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
+    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
+    return response
+
+@app.get("/set_stock")
+def set_stock(request: Request, compartment: str):
+    role = request.cookies.get("role")
+    password = request.cookies.get("password")
+    user = request.cookies.get("user")
+    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/set_stock.html", {"assortment": inventory[compartment]})
+
+
+@app.post("/set_stock") 
+async def set_stock_post(request: Request):
+    role = request.cookies.get("role")
+    password = request.cookies.get("password")
+    user = request.cookies.get("user")
+    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+
+    form = await request.form()
+
+    for field_name, field_content in form.items():
+        print(f"New stock for {field_name}: {field_content}")
+        for compartment, item_dict_list in inventory.items():
+            for item_dict in item_dict_list:
+                if item_dict['item'] == field_name: 
+                    count = int(field_content) - int(item_dict['stock'])
+                    if count == 0: continue
+                    n = int(next(reversed(flow_log)))
+                    flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':'Input', 'role':role, 'user': user, 'cat_comp':compartment, 'item_good':field_name, 'quantity':str(count)}
+                    item_dict['stock'] = int(field_content)
+
+    update_producable()
+
+    with open("/workspace/data/inventory.json", "w", encoding="utf-8") as inventory_file:
+        json.dump(inventory, inventory_file, ensure_ascii=False, indent=2)
+
+    with open("/workspace/data/flow_log.json", "w", encoding="utf-8") as flow_log_file:
+        json.dump(flow_log, flow_log_file, ensure_ascii=False, indent=2)
+
+    response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
+    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
+    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
+    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
+    return response
+
+
+@app.get("/set_value")
+def set_value(request: Request, compartment: str):
+    role = request.cookies.get("role")
+    password = request.cookies.get("password")
+    user = request.cookies.get("user")
+    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/set_value.html", {"assortment": inventory[compartment]})
 
 
 @app.post("/set_value") 
@@ -328,9 +444,9 @@ async def set_value_post(request: Request):
 
     for field_name, field_content in form.items():
         print(f"New value for {field_name}: {field_content}")
-        for idl in inventory.values():
-            for id in idl:
-                if id['item'] == field_name: id['value'] = field_content
+        for item_dict_list in inventory.values():
+            for item_dict in item_dict_list:
+                if item_dict['item'] == field_name: item_dict['value'] = field_content
                    
     with open("/workspace/data/inventory.json", "w", encoding="utf-8") as inventory_file:
         json.dump(inventory, inventory_file, ensure_ascii=False, indent=2)
@@ -341,6 +457,38 @@ async def set_value_post(request: Request):
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
 
+@app.get("/set_price")
+def set_price(request: Request, category: str):
+    role = request.cookies.get("role")
+    password = request.cookies.get("password")
+    user = request.cookies.get("user")
+    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/set_price.html", {"assortment": store[category]})
+
+
+@app.post("/set_price") 
+async def set_price_post(request: Request):
+    role = request.cookies.get("role")
+    password = request.cookies.get("password")
+    user = request.cookies.get("user")
+    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+
+    form = await request.form()
+
+    for field_name, field_content in form.items():
+        print(f"New price for {field_name}: {field_content}")
+        for good_dict_list in store.values():
+            for good_dict in good_dict_list:
+                if good_dict['good'] == field_name: good_dict['price'] = field_content
+                   
+    with open("/workspace/data/store.json", "w", encoding="utf-8") as store_file:
+        json.dump(store, store_file, ensure_ascii=False, indent=2)
+
+    response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
+    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
+    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
+    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
+    return response
 
 @app.get("/settings")
 def settings(request: Request):
@@ -349,7 +497,7 @@ def settings(request: Request):
     user = request.cookies.get("user")
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
     
-    for key in inventory.keys():
+    for key in store.keys():
         if f'Order-{key}' not in settings_dict: settings_dict[f'Order-{key}'] = 'Off'  # color code
         if f'Color-{key}' not in settings_dict: settings_dict[f'Color-{key}'] = ''  # color code
         if f'Printer-{key}' not in settings_dict: settings_dict[f'Printer-{key}'] = ''  # Off or Ip-Adress
@@ -359,12 +507,12 @@ def settings(request: Request):
 
     del_key_list = []
     for key in settings_dict.keys():
-        if 'Order-' in key and key.removeprefix('Order-') not in inventory.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-        if 'Color-' in key and key.removeprefix('Color-') not in inventory.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-        if 'Printer-' in key and key.removeprefix('Printer-') not in inventory.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-        if 'Order_Bon-' in key and key.removeprefix('Order_Bon-') not in inventory.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-        if 'Output_Bon-' in key and key.removeprefix('Output_Bon-') not in inventory.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-        if 'Auto_Prepare-' in key and key.removeprefix('Auto_Prepare-') not in inventory.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Order-' in key and key.removeprefix('Order-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Color-' in key and key.removeprefix('Color-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Printer-' in key and key.removeprefix('Printer-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Order_Bon-' in key and key.removeprefix('Order_Bon-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Output_Bon-' in key and key.removeprefix('Output_Bon-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Auto_Prepare-' in key and key.removeprefix('Auto_Prepare-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
     
     #print(del_key_list)
     for key in del_key_list:
@@ -428,6 +576,14 @@ async def place_management_post(request: Request, place: str = Form(...)):
     return response
 
 
+@app.get("/output_category")
+def output_category(request: Request):
+    role = request.cookies.get("role")
+    password = request.cookies.get("password")
+    user = request.cookies.get("user")
+    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/output_category.html", {"store": store, "settings": settings_dict})
+
 @app.get("/output")
 def output(request: Request, category: str):
     role = request.cookies.get("role")
@@ -478,7 +634,7 @@ async def output_post(request: Request):
             if 'free' in field_name: out_type = out_type + '_free'
 
             n = int(next(reversed(flow_log)))
-            flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':out_type, 'role':role, 'user': user, 'category':category, 'item':field_content}
+            flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':out_type, 'role':role, 'user': user, 'cat_comp':category, 'item_good':field_content}
 
         elif 'quantity' in field_name: 
             flow_log[n+1]['quantity'] = field_content
@@ -551,7 +707,7 @@ def balance_sheet(request: Request):
     password = request.cookies.get("password")
     user = request.cookies.get("user")
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/balance_sheet.html", {"flow_log": flow_log, "inventory": inventory})
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/balance_sheet.html", {"flow_log": flow_log, "inventory": inventory, "store":store})
 
 
 @app.get("/order_place")
@@ -588,12 +744,12 @@ async def order_goods_post(request: Request):
         
         if 'category' in field_name:
             n = int(next(reversed(flow_log)))
-            flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':'Order', 'role':role, 'user': user, 'category':field_content}
+            flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':'Order', 'role':role, 'user': user, 'cat_comp':field_content}
             itemwise_order = dict()
             itemwise_order['category'] = field_content
 
         elif 'item' in field_name:
-            flow_log[n+1]['item'] = field_content
+            flow_log[n+1]['item_good'] = field_content
             itemwise_order['item'] = field_content
 
         elif 'quantity' in field_name: 

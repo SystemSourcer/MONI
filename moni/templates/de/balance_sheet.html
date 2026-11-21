@@ -41,21 +41,29 @@
         <option value="issuer">Issuer</option>
       </select>
       <label>User:</label>
-      <label>Category:</label>
-      <label>Item:</label>
+      <label>Category / Compartment:</label>
+      <label>Artikel / Ware:</label>
       <span class="grid-spacer"></span> 
       <input name="user" id="user">
-      <input name="category" id="category" list="cat_opions">
-      <datalist id="cat_opions">
-        {% for category in inventory.keys() %}
+      <input name="cat-comp" id="cat-comp" list="cat-comp_opions">
+      <datalist id="cat-comp_opions">
+        {% for compartment in inventory.keys() %}
+          <option value="{{ compartment }}"></option>
+        {% endfor %}
+        {% for category in store.keys() %}
           <option value="{{ category }}"></option>
         {% endfor %}
       </datalist>
-      <input name="item" id="item" list="item_options">
-      <datalist id="item_options">
-        {% for category in inventory.values() %}
-          {% for item in category %}
+      <input name="item-good" id="item-good" list="item-good_options">
+      <datalist id="item-good_options">
+        {% for compartment in inventory.values() %}
+          {% for item in compartment %}
             <option value="{{ item['item'] }}"></option>
+          {% endfor %}
+        {% endfor %}
+        {% for category in store.values() %}
+          {% for good in category %}
+            <option value="{{ good['good'] }}"></option>
           {% endfor %}
         {% endfor %}
       </datalist>
@@ -95,7 +103,7 @@
       </tfoot>
     </table>
     <script>
-      var element = document.body;
+      const element = document.body;
       if (window.sessionStorage.getItem('Mode') === 'dark') {
         element.classList.toggle("dark-mode");
       }
@@ -152,8 +160,8 @@
         role_array = [role_string];
       }
       const user = document.getElementById('user').value;
-      const cat = document.getElementById('category').value;
-      const item = document.getElementById('item').value;
+      const cat_comp = document.getElementById('cat-comp').value;
+      const item_good = document.getElementById('item-good').value;
       const elem = document.getElementById("flow-log-data");
       const flow_log = JSON.parse(elem.dataset.flowLog); // here correct because from html to js data-flow-log turns to elem.dataset.flowLog
       const theadThs = document.querySelectorAll('#balance-table thead th'); // these are the tabel cells with paramters
@@ -170,8 +178,8 @@
           if (col === 'type' && !type_array.some(item => eintrag[col].includes(item)) || not_type_array.some(item => eintrag[col].includes(item))){ continue flowLogLoop }
           if (col === 'role' && !role_array.includes(eintrag[col])){ continue flowLogLoop }
           if (col === 'user' && user !=='' && eintrag[col] !== user){ continue flowLogLoop }
-          if (col === 'category' && cat !=='' && eintrag[col] !== cat){ continue flowLogLoop }
-          if (col === 'item' && item !=='' && eintrag[col] !== item){ continue flowLogLoop }
+          if (col === 'cat_comp' && cat_comp !=='' && eintrag[col] !== cat_comp){ continue flowLogLoop }
+          if (col === 'item' && item_good !=='' && eintrag[col] !== item_good){ continue flowLogLoop }
           const td = document.createElement('td');
           td.style.textAlign = 'center'
           td.textContent = eintrag[col] ?? "";  // falls ein Feld mal fehlt

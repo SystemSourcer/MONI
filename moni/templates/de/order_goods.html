@@ -36,7 +36,7 @@
       <button type="button" id="paid" onclick="enableOrder()">Bestätigt</button>
     </form>
     <script>
-      var element = document.body;
+      const element = document.body;
       if (window.sessionStorage.getItem('Mode') === 'dark') {
         element.classList.toggle("dark-mode");
       }

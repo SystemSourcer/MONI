@@ -17,10 +17,10 @@
       <label>Wert in €:</label>
       <label>Neuer Wert in €:</label>
       <span class="grid-spacer"></span>
-      {% for id in assortment %}
-        <input id="{{id['item']}}_item" value="{{id['item']}}" readonly>
-        <input type="number" id="{{id['item']}}_value" value="{{id['value']}}" readonly>
-        <input type="number" name="{{id['item']}}" id="{{id['item']}}_new_value" value="{{id['value']}}" min="0" max="100" step="0.1" required>
+      {% for item_dict in assortment %}
+        <input id="{{item_dict['item']}}_item" value="{{item_dict['item']}}" readonly>
+        <input type="number" id="{{item_dict['item']}}_value" value="{{item_dict['value']}}" readonly>
+        <input type="number" name="{{item_dict['item']}}" id="{{item_dict['item']}}_new_value" value="{{item_dict['value']}}" min="0" max="100" step="0.1" required>
         <span class="grid-spacer"></span>
       {% endfor %}
       <span class="grid-spacer"></span> 
@@ -29,7 +29,7 @@
       <button type="submit">Wert setzen</button>
     </form>
     <script>
-        var element = document.body;
+        const element = document.body;
         if (window.sessionStorage.getItem('Mode') === 'dark') {
           element.classList.toggle("dark-mode");
         }

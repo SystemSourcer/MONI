@@ -9,34 +9,34 @@
   <body>
     <div class="icon-moni" onclick="window.location.href='/dashboard'"><h1>MONI<h1></div>
     <h1>Eingabe</h1>
-    <h2>Hier können Sie Artikel zu ihrem Inventar / Lager hinzufügen.</h2>
+    <h2>Hier können Sie Waren zu ihrem Inventar / Lager hinzufügen.</h2>
     <p>Was wollen Sie hinzufügen?</p>
     {% if error %}<p class="error">{{ error }}</p>{% endif %}
     <form method="post" action="/input">
-      <label for="category">Kategorie:</label>
+      <label for="compartment">Abteil:</label>
       <label for="item">Artikel:</label>
-      <label for="quantity">Menge:</label>
+      <label for="count">Anzahl:</label>
       <span class="grid-spacer"></span> 
-      <input id="category" name="category" list="cat_opions" required>
-      <datalist id="cat_opions">
-        {% for category in inventory.keys() %}
-          <option value="{{ category }}"></option>
+      <input id="compartment" name="compartment" list="comp_opions" required>
+      <datalist id="comp_opions">
+        {% for compartment in inventory.keys() %}
+          <option value="{{ compartment }}"></option>
         {% endfor %}
       </datalist>
       <input id="item" name="item" list="item_options" required>
       <datalist id="item_options">
-        {% for category in inventory.values() %}
-          {% for item in category %}
-            <option value="{{ item['item'] }}"></option>
+        {% for item_dict_list in inventory.values() %}
+          {% for item_dict in item_dict_list %}
+            <option value="{{ item_dict['item'] }}"></option>
           {% endfor %}
         {% endfor %}
       </datalist>
-      <input id="quantity" name="quantity" type="number" min="-4096" max="4096" step="1" value="0" required>
+      <input id="count" name="count" type="number" min="-4096" max="4096" step="1" value="0" required>
       <button type="submit">Hinzufügen</button>
     </form>
   </body>
   <script>
-      var element = document.body;
+      const element = document.body;
       if (window.sessionStorage.getItem('Mode') === 'dark') {
         element.classList.toggle("dark-mode");
       }
