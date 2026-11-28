@@ -186,7 +186,7 @@ try:
     
     flow_log = {int(k): v for k, v in flow_log.items()} # because key are streings after loding but int wen createt thru the system
 
-except: flow_log = {0: {'time': datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type': 'init', 'role': 'System', 'user': 'System', 'cat_comp':'Init', 'item_good': 'Init', 'quantity': '0', 'value': '0'}} # need init entry becaus counts with last entry...
+except: flow_log = {0: {'time': datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type': 'init', 'role': 'System', 'user': 'System', 'cat_comp':'Init', 'item_good': 'Init', 'quantity': '0', 'value_ptice': '0'}} # need init entry becaus counts with last entry...
 
 try:
     with open("/workspace/data/order_history.json", "r", encoding="utf-8") as order_history_file:
@@ -247,9 +247,6 @@ async def dashboard_post(request: Request):
     category = form.get("category", False) # second value is default
     if compartment: comp_param = quote_plus(compartment)
     if category: cat_param = quote_plus(category)
-
-    if task == "Output":
-        response = RedirectResponse(url=f"/output?category={cat_param}", status_code=status.HTTP_303_SEE_OTHER)
 
     if task == "Set_Stock": response = RedirectResponse(url=f"/set_stock?compartment={comp_param}", status_code=status.HTTP_303_SEE_OTHER)
     if task == "Set_Value": response = RedirectResponse(url=f"/set_value?compartment={comp_param}", status_code=status.HTTP_303_SEE_OTHER)
@@ -584,18 +581,38 @@ def output_category(request: Request):
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/output_category.html", {"store": store, "settings": settings_dict})
 
-@app.get("/output")
-def output(request: Request, category: str):
+@app.post("/output_category")
+async def output_category_post(request: Request):
     role = request.cookies.get("role")
     password = request.cookies.get("password")
     user = request.cookies.get("user")
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
 
+    category_list = list()
+    form = await request.form()
+    for category, value in form.items():
+        if value == 'true': category_list.append(category)
+
+    query = "categories=" + quote_plus(",".join(category_list))
+    response = RedirectResponse(url=f"/output?{query}", status_code=status.HTTP_303_SEE_OTHER)
+    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
+    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
+    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
+    return response
+
+@app.get("/output")
+def output(request: Request, categories: str ):
+    role = request.cookies.get("role")
+    password = request.cookies.get("password")
+    user = request.cookies.get("user")
+    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+
+    category_list = categories.split(",") if categories else []
     prepare_order_key_list = [key for key, order in order_history.items() if order['organizer'] == user and order['prepared'] == None]
     # print(prepare_order_key_list)
     if not prepare_order_key_list: 
     
-        open_order_key_list = [key for key, order in order_history.items() if order['organizer'] == None and order['category'] == category]
+        open_order_key_list = [key for key, order in order_history.items() if order['organizer'] == None and order['category'] in category_list]
         # print(open_order_key_list, category)
         for n, key in enumerate(open_order_key_list):
             if n == 0: 
@@ -609,9 +626,7 @@ def output(request: Request, category: str):
             if len(prepare_order_key_list) >= 3: break
 
     prepare_order_list = [order_history[key] for key in prepare_order_key_list]
-
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/output.html", {"form_uuid":str(uuid.uuid4()), "category":category, "inventory": inventory, "prepare_order_key_list":prepare_order_key_list, "prepare_order_list": prepare_order_list, "settings": settings_dict})
-
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/output.html", {"form_uuid":str(uuid.uuid4()), "category_list":category_list, "store": store, "prepare_order_key_list":prepare_order_key_list, "prepare_order_list": prepare_order_list, "settings": settings_dict})
 
 @app.post("/output")
 async def output_post(request: Request):
@@ -725,7 +740,7 @@ async def order_place_post(request: Request, place: str = Form(...)):
     password = request.cookies.get("password")
     user = request.cookies.get("user")
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
-    return templates.TemplateResponse(request,f"{settings_dict['Language']}/order_goods.html", {"form_uuid":str(uuid.uuid4()),"place": place, "inventory": inventory, "settings": settings_dict})
+    return templates.TemplateResponse(request,f"{settings_dict['Language']}/order_goods.html", {"form_uuid":str(uuid.uuid4()),"place": place, "store": store, "settings": settings_dict})
 
 
 @app.post("/order_goods")
@@ -739,43 +754,48 @@ async def order_goods_post(request: Request):
     last_subform_dict[user] = dict(form)
     print(form)
 
-    itemwise_order_list = []
-    for field_name, field_content in form.items():
-        
-        if 'category' in field_name:
-            n = int(next(reversed(flow_log)))
-            flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':'Order', 'role':role, 'user': user, 'cat_comp':field_content}
-            itemwise_order = dict()
-            itemwise_order['category'] = field_content
+    
+    good_list = list()
+    for field_name, field_content in form.items(): # first get all goods
+        if '_good' in field_name: good_list.append(field_content)
 
-        elif 'item' in field_name:
-            flow_log[n+1]['item_good'] = field_content
-            itemwise_order['item'] = field_content
-
-        elif 'quantity' in field_name: 
-            flow_log[n+1]['quantity'] = field_content
-            itemwise_order['quantity'] = field_content
-            for idl in inventory.values():
-                for id in idl:
-                    if id['item'] in field_name:
-                        if settings_dict[f'Order_Bon-{flow_log[n+1]['category']}'] == 'Order': id['quantity'] -= int(field_content)
-                        else: id['ordered'] += int(field_content)
+    print(good_list)
+    good_order_list = []
+    for good in good_list: # then loopgoodvvise over fields (this also works with form structur is not googwise)
+        good_order = dict()
+        for field_name, field_content in form.items():
+            if f'{good}_category'== field_name: good_order['category'] = field_content
+            elif f'{good}_good' in field_name: good_order['good'] = field_content
+            elif f'{good}_quantity' in field_name: good_order['quantity'] = field_content 
+            elif f'{good}_price' in field_name: good_order['price'] = field_content
+            elif f'{good}_custom' in field_name: good_order['custom'] = field_content
             
-        elif 'value' in field_name:
-            flow_log[n+1]['value'] = field_content 
+        if settings_dict[f'Order_Bon-{good_order['category']}'] == 'Order': 
+            good_dict_list = store[good_order["category"]]
+            good_dict = good_dict_list[good_order["good"]]
+            recipe = good_dict['recipe']
+            for item_dict_list in inventory.values():
+                for item_dict in item_dict_list:
+                    if item_dict['item'] in recipe.keys(): 
+                        item_dict['stock'] -= int(good_order["quantity"]) * recipe[item_dict['item']]
+                        update_producable()
 
-        elif 'custom' in field_name:
-            itemwise_order['custom'] = field_content
-            itemwise_order_list.append(itemwise_order)
+        else: 
+            for good_dict in store[good_order["category"]]:
+                if good_dict['good'] == good_order["good"]: good_dict['ordered'] += int(good_order["quantity"])
 
-    for key in inventory.keys():
-        n = int(next(reversed(order_history)))
+        n = int(next(reversed(flow_log)))
+        flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':'Order', 'role':role, 'user': user, 'cat_comp':good_order['category'], 'item_good':good_order['good'], 'quantity':good_order['quantity'], 'value_ptice': good_order['price']}
+        good_order_list.append(good_order)
+
+    for key in store.keys():
         catwise_order = []
-        for itemwise_order in itemwise_order_list:
-            if itemwise_order['category'] == key: catwise_order.append(itemwise_order)
+        for good_order in good_order_list:
+            if good_order['category'] == key: catwise_order.append(good_order)
         
         if catwise_order:
-            order_history[n+1] = {'place':form.get('place'), 'category':key,  'items':catwise_order, 'negotiator':user, 'organizer':None, 'issuer':None, 'ordered':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'prepared':None, 'issued': None}
+            n = int(next(reversed(order_history)))
+            order_history[n+1] = {'place':form.get('place'), 'category':key,  'goods':catwise_order, 'negotiator':user, 'organizer':None, 'issuer':None, 'ordered':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'prepared':None, 'issued': None}
             if settings_dict[f'Order_Bon-{key}'] == 'Order': 
                 order_history[n+1]['organizer'] = 'direct_print'
                 print_order(n+1)
@@ -785,6 +805,9 @@ async def order_goods_post(request: Request):
 
     with open("/workspace/data/inventory.json", "w", encoding="utf-8") as inventory_file:
         json.dump(inventory, inventory_file, ensure_ascii=False, indent=2)
+
+    with open("/workspace/data/store.json", "w", encoding="utf-8") as store_file:
+        json.dump(store, store_file, ensure_ascii=False, indent=2)
 
     with open("/workspace/data/flow_log.json", "w", encoding="utf-8") as flow_log_file:
         json.dump(flow_log, flow_log_file, ensure_ascii=False, indent=2)
