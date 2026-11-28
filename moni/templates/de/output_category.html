@@ -11,20 +11,23 @@
     <h1>Ausgabe: Kategorie</h1>
     <h2>Wählen Sie die aufzulistenden Kategorien aus, um fortzufahren.</h2>
     {% if error %}<p class="error">{{ error }}</p>{% endif %}
-    <form class="place-grid" id="output_category_form" method="post" action="/output_category">
+    <form class="button-grid" id="output_category_form" method="post" action="/output_category">
       {% for category in store.keys() %}
-        <button style="font-size : 2dvw; width: 8dvw; height: 6dvw; background-color: {{settings['Color-'~category]}}" type="button">{{category}}</button>
+        <button style="font-size : 2dvw; width: 12dvw; height: 7dvw" type="button">{{category}}</button>
+        <input type="hidden" id={{category}} name={{category}} value="false">
       {% endfor %}
     </form>
+    <button style="font-size : 2dvw; width: 16dvw; height: 7dvw" type="submit" form="output_category_form" name="submit_button"> Weiter</button>
   </body>
   <script>
+    const settings = {{ settings | tojson }};
     const element = document.body;
     if (window.sessionStorage.getItem('Mode') === 'dark') {
       element.classList.toggle("dark-mode");
     }
 
     const scrollKey = "scrollPosition:" + window.location.pathname; // window.location.pathname for side spesific scroll position
-    document.getElementById("order_place-form").addEventListener("submit", () => {
+    document.getElementById("output_category_form").addEventListener("submit", () => {
       window.sessionStorage.setItem(scrollKey, window.scrollY);
     });
 
@@ -36,5 +39,24 @@
         sessionStorage.removeItem(scrollKey);
       });
     };
+
+    const buttons = document.querySelectorAll('button[type="button"]');
+    buttons.forEach((button) => {
+      const text = button.textContent.trim();
+      const color = settings['Color-'+ text] // get color depending on button text
+      const input = document.getElementById(text)// get hidden input field by button text
+      
+      function updatecolor() { // update color depennding on value
+        button.style.backgroundColor = 
+        input.value === "true" ? (color ?? "") : "";
+      }
+
+      updatecolor(); // show initial color (default for button defined in css)
+
+      button.addEventListener("click", () => { // eventlissenet for action / update on click
+        input.value = String(input.value !== "true");
+        updatecolor();
+      });
+    });
   </script>
 </html>
