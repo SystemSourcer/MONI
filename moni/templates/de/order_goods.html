@@ -12,11 +12,11 @@
     {% if error %}<p class="error">{{ error }}</p>{% endif %}
     <form class="button-grid">
       <button style="font-size : 2dvw; width: 12dvw; height: 9dvw;" type="button" id="togfree" onclick="toggleFree()" >Free</button>
-      {% for category in inventory %}
+      {% for category in store %}
         {% if settings['Order-'~category] == 'On' %}
-          {% for item_dict in inventory[category] %}
-            {% if item_dict['quantity'] - item_dict['ordered'] > 0 %}
-              <button style="font-size : 2dvw; width: 12dvw; height: 9dvw; background-color: {{settings['Color-'~category]}}" type="button" data-category="{{category}}" data-item="{{ item_dict['item'] }}" data-quantity="{{ item_dict['quantity'] }}" data-ordered="{{ item_dict['ordered'] }}" data-value="{{ item_dict['value'] }}" onclick="addItem(this.dataset.category, this.dataset.item, this.dataset.quantity, this.dataset.ordered, parseFloat(this.dataset.value))">{{item_dict['item']}}<br>{{item_dict['value']}}€</button>
+          {% for good_dict in store[category] %}
+            {% if good_dict['producable'] - good_dict['ordered'] > 0 %}
+              <button style="font-size : 2dvw; width: 12dvw; height: 9dvw; background-color: {{settings['Color-'~category]}}" type="button" data-category="{{category}}" data-good="{{ good_dict['good'] }}" data-producable="{{ good_dict['producable'] }}" data-ordered="{{ good_dict['ordered'] }}" data-price="{{ good_dict['price'] }}" onclick="addGood(this.dataset.category, this.dataset.good, this.dataset.producable, this.dataset.ordered, parseFloat(this.dataset.price))">{{good_dict['good']}}<br>{{good_dict['price']}}€</button>
             {% endif %}
           {% endfor %}
         {% endif %}
@@ -68,44 +68,44 @@
       subbut.textContent = 'Wird gesendet...';
     });
 
-    function addItem(cat, name, max_quantity, ordered, valuePerUnit) {
+    function addGood(cat, name, producable, ordered, pricePerUnit) {
       let term = ''
       if (free) {term = `${term}_free`}
       let category = document.querySelector(`input[name="${name}_category${term}"]`);
-      let item = document.querySelector(`input[name="${name}_item${term}"]`);
+      let good = document.querySelector(`input[name="${name}_good${term}"]`);
       let quantity = document.querySelector(`input[name="${name}_quantity${term}"]`);
-      let value = document.querySelector(`input[name="${name}_value${term}"]`);
+      let price = document.querySelector(`input[name="${name}_price${term}"]`);
       let custom = document.querySelector(`input[name="${name}_custom${term}"]`);
       let total = document.querySelector(`input[name="total"]`);
 
       // Falls es noch nicht existiert, anlegen
-      if (!item) {
+      if (!good) {
         category = document.createElement('input');
         category.name = `${name}_category${term}`
         category.value = cat;
         category.type = 'hidden'
-        item = document.createElement('input');
-        item.name = `${name}_item${term}`
-        item.value = name;
-        item.readOnly = true;
+        good = document.createElement('input');
+        good.name = `${name}_good${term}`
+        good.value = name;
+        good.readOnly = true;
         quantity = document.createElement('input');
         quantity.type = 'number';
         quantity.name = `${name}_quantity${term}`;  
         quantity.value = "0";
         quantity.min = "1";
-        quantity.max = max_quantity - ordered;
+        quantity.max = producable - ordered;
         quantity.step = "1";
-        value = document.createElement('input');
-        value.type = 'text';
-        value.name = `${name}_value${term}`;  
-        value.value = "0";
-        value.readOnly = true;
+        price = document.createElement('input');
+        price.type = 'text';
+        price.name = `${name}_price${term}`;  
+        price.value = "0";
+        price.readOnly = true;
         custom = document.createElement('input');
         custom.name = `${name}_custom${term}`; 
         form.insertBefore(category, hrForm)
-        form.insertBefore(item, hrForm)
+        form.insertBefore(good, hrForm)
         form.insertBefore(quantity, hrForm)
-        form.insertBefore(value, hrForm)
+        form.insertBefore(price, hrForm)
         form.insertBefore(custom, hrForm)
         document.getElementById("paid").disabled = false;
         // Kopplung nur einmal einrichten:
@@ -116,19 +116,19 @@
           isUpdating = true;
           const q = parseFloat(quantity.value);
           if (q === 0){
-            item.remove();
+            good.remove();
             quantity.remove();
-            value.remove();
+            price.remove();
             custom.remove()
           } else if (free) {
-            value.value = "0"
+            price.value = "0"
           } else {
-            value.value = isNaN(q) ? '' : (q * valuePerUnit).toFixed(2);
+            price.value = isNaN(q) ? '' : (q * pricePerUnit).toFixed(2);
           }
           
           let sum = 0;
-          const valueFields = document.querySelectorAll(('input[name*="value"]'));
-          valueFields.forEach(p => {
+          const priceFields = document.querySelectorAll(('input[name*="price"]'));
+          priceFields.forEach(p => {
             const v = Number(p.value);
             if (!isNaN(v)) {
               sum += v;
@@ -141,18 +141,18 @@
       }
       // Wert erhöhen
       const current = parseInt(quantity.value || "0", 10);
-      quantity.value = Math.min(current + 1, parseInt(max_quantity) - parseInt(ordered));
+      quantity.value = Math.min(current + 1, parseInt(producable) - parseInt(ordered));
 
       const q = parseFloat(quantity.value);
       if (free) {
-        value.value = "0"
+        price.value = "0"
       } else {
-      value.value = isNaN(q) ? '' : (q * valuePerUnit).toFixed(2);
+      price.value = isNaN(q) ? '' : (q * pricePerUnit).toFixed(2);
       }
 
       let sum = 0;
-      const valueFields = document.querySelectorAll(('input[name*="value"]'));
-      valueFields.forEach(p => {
+      const priceFields = document.querySelectorAll(('input[name*="price"]'));
+      priceFields.forEach(p => {
         const v = Number(p.value);
         if (!isNaN(v)) {
           sum += v;
