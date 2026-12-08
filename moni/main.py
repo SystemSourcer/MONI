@@ -66,8 +66,8 @@ def print_output(output, address): #https://python-escpos.readthedocs.io/en/late
     printer.textln(datetime.now().strftime("%d. %B %Y %H:%M"))
     printer.textln("-" * int(settings_dict['Bon_Row_Chars']))
     printer.set(bold = True, custom_size=True, width=2, height=2)
-    for item in output:
-        printer.textln(f'{item['count']}x {item['item']}')
+    for good in output:
+        printer.textln(f'{good['quantity']}x {good['good']}')
 
     printer.set(bold=False, custom_size=True, width=1, height=1)
     printer.textln("-" * int(settings_dict['Bon_Row_Chars']))
@@ -145,6 +145,8 @@ role_dict = {
     'issuer': {'password': '90dace0b9ded9e083f602834e45aaaec05623d928d85dd41e61f70f9229629ad93ff29ecf6a2e3039f354cd94b279c50f63c2cee3c176c07126d028ee39bb705'},
 }
 
+user_dict = dict()
+
 keywords_dict = {'en':{'order':'Order', 'place':'Place', 'negotiator':'Negotiator', 'organizer':'Preparer', 'message':'Message', 'from':'from'}, 
                  'de':{'order':'Bestellung', 'place':'Platz', 'negotiator':'Besteller', 'organizer':'Vorbereiter', 'message':'Nachricht', 'from':'von'}
                 }
@@ -220,6 +222,11 @@ def login_post(request: Request, role: str = Form(...), user: str = Form(...), p
     if role == 'issuer' and not settings_dict["issuer"]:
         return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "Issuer is not activated..."})
 
+    if user in user_dict.keys():
+        return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "User is already loged in..."})
+    
+    else: user_dict[user] = dict() # create a key and a dict as Value for the user
+
     response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
     response.set_cookie(key="password", value=hashlib.sha512((password).encode()).hexdigest(), httponly=True, samesite="lax")
@@ -258,7 +265,12 @@ async def dashboard_post(request: Request):
     return response
 
 @app.get("/logout")
-def logout():
+def logout(request: Request):
+    role = request.cookies.get("role")
+    password = request.cookies.get("password")
+    user = request.cookies.get("user")
+    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    del user_dict[user]
     response = RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie("role")
     response.delete_cookie("password")
@@ -454,6 +466,7 @@ async def set_value_post(request: Request):
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
 
+
 @app.get("/set_price")
 def set_price(request: Request, category: str):
     role = request.cookies.get("role")
@@ -486,6 +499,7 @@ async def set_price_post(request: Request):
     response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
+
 
 @app.get("/settings")
 def settings(request: Request):
@@ -581,6 +595,7 @@ def output_category(request: Request):
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/output_category.html", {"store": store, "settings": settings_dict})
 
+
 @app.post("/output_category")
 async def output_category_post(request: Request):
     role = request.cookies.get("role")
@@ -593,12 +608,15 @@ async def output_category_post(request: Request):
     for category, value in form.items():
         if value == 'true': category_list.append(category)
 
+    user_dict[user]['categorys'] = category_list
+
     query = "categories=" + quote_plus(",".join(category_list))
     response = RedirectResponse(url=f"/output?{query}", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
     response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
+
 
 @app.get("/output")
 def output(request: Request, categories: str ):
@@ -628,6 +646,7 @@ def output(request: Request, categories: str ):
     prepare_order_list = [order_history[key] for key in prepare_order_key_list]
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/output.html", {"form_uuid":str(uuid.uuid4()), "category_list":category_list, "store": store, "prepare_order_key_list":prepare_order_key_list, "prepare_order_list": prepare_order_list, "settings": settings_dict})
 
+
 @app.post("/output")
 async def output_post(request: Request):
     role = request.cookies.get("role")
@@ -636,43 +655,59 @@ async def output_post(request: Request):
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
 
     form = await request.form()
-    print(form)
     last_subform_dict[user] = dict(form)
     category = form.get("category")
 
-    output_item_list = list()
+    good_list = list()
+    for field_name, field_content in form.items(): # first get all goods
+        if '_good' in field_name: good_list.append(field_content)
 
-    for field_name, field_content in form.items():
-        if 'item' in field_name:
-            if 'ret' in field_name: out_type = 'Return'
-            else: out_type = 'Output'
-            if 'free' in field_name: out_type = out_type + '_free'
+    good_output_list = []
+    for good in good_list: # then loop goodvise over fields (this also works with form structur is not googwise)
+        good_output = {'out_type':''}
+        for field_name, field_content in form.items():
+            if good_output["out_type"] == '': # this is in every fieldname so just look it up once to get the output type
+                if 'ret' in field_name: good_output["out_type"] == 'Return'
+                else: good_output["out_type"] == 'Output' 
+                if 'free' in field_name: good_output["out_type"] = f'{good_output["out_type"]}_free'
 
-            n = int(next(reversed(flow_log)))
-            flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':out_type, 'role':role, 'user': user, 'cat_comp':category, 'item_good':field_content}
+            if f'{good}_category' in field_name: good_output['category'] = field_content
+            elif f'{good}_good' in field_name: good_output['good'] = field_content
+            elif f'{good}_quantity' in field_name: good_output['quantity'] = field_content 
+            elif f'{good}_price' in field_name: good_output['price'] = field_content
+            elif f'{good}_custom' in field_name: good_output['custom'] = field_content
 
-        elif 'quantity' in field_name: 
-            flow_log[n+1]['quantity'] = field_content
-            output_item_list.append({'item':flow_log[n+1]['item'], 'quantity':flow_log[n+1]['quantity']})
-            for idl in inventory.values():
-                for id in idl:
-                    if id['item'] in field_name: id['quantity'] -= int(field_content)
+        good_dict_list = store[good_output["category"]] # get good list of catecory
+        recipe = [good_dict['recipe'] for good_dict in good_dict_list if good_dict["good"] == good_output["good"]][0] # get recipe of the good
+        for item_dict_list in inventory.values(): # take from inventory acodring to the reicpe and update producable in store
+            for item_dict in item_dict_list:
+                if item_dict['item'] in recipe.keys(): 
+                    item_dict['stock'] -= int(good_output["quantity"]) * recipe[item_dict['item']]
+                    update_producable()
 
-        elif 'value' in field_name:
-            flow_log[n+1]['value'] = field_content 
+        n = int(next(reversed(flow_log)))
+        flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':good_output["out_type"], 'role':role, 'user': user, 'cat_comp':good_output['category'], 'item_good':good_output['good'], 'quantity':good_output['quantity'], 'value_ptice': good_output['price']}
+        good_output_list.append(good_output)
 
+    for key in store.keys():
+        catwise_output = []
+        for good_output in good_output_list:
+            if good_output['category'] == key: catwise_output.append(good_output)
+        
+        if catwise_output and settings_dict[f'Output_Bon-{key}'] == 'On':
+            print_output(catwise_output,settings_dict[f'Printer-{key}'])
 
     with open("/workspace/data/inventory.json", "w", encoding="utf-8") as inventory_file:
         json.dump(inventory, inventory_file, ensure_ascii=False, indent=2)
 
+    with open("/workspace/data/store.json", "w", encoding="utf-8") as store_file:
+        json.dump(store, store_file, ensure_ascii=False, indent=2)
+
     with open("/workspace/data/flow_log.json", "w", encoding="utf-8") as flow_log_file:
         json.dump(flow_log, flow_log_file, ensure_ascii=False, indent=2)
 
-    if settings_dict[f'Output_Bon-{category}'] == 'On': print_output(output_item_list,settings_dict[f'Printer-{category}'])
 
-    #cat_param = quote_plus(category)
     response = RedirectResponse(url=f"/check_output", status_code=status.HTTP_303_SEE_OTHER)
-    #response = RedirectResponse(url=f"/output?category={cat_param}", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
     response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
@@ -752,8 +787,6 @@ async def order_goods_post(request: Request):
 
     form = await request.form()
     last_subform_dict[user] = dict(form)
-    print(form)
-
     
     good_list = list()
     for field_name, field_content in form.items(): # first get all goods
@@ -761,9 +794,13 @@ async def order_goods_post(request: Request):
 
     print(good_list)
     good_order_list = []
-    for good in good_list: # then loopgoodvvise over fields (this also works with form structur is not googwise)
-        good_order = dict()
+    for good in good_list: # then loop goodvise over fields (this also works with form structur is not googwise)
+        good_order = {'order_type':''}
         for field_name, field_content in form.items():
+            if good_order["order_type"] == '': # this is in every fieldname so just look it up once to get the output type
+                if 'free' in field_name: good_order["order_type"] = 'Order_free'
+                else: good_order["order_type"] = 'Order'
+
             if f'{good}_category'== field_name: good_order['category'] = field_content
             elif f'{good}_good' in field_name: good_order['good'] = field_content
             elif f'{good}_quantity' in field_name: good_order['quantity'] = field_content 
@@ -771,10 +808,9 @@ async def order_goods_post(request: Request):
             elif f'{good}_custom' in field_name: good_order['custom'] = field_content
             
         if settings_dict[f'Order_Bon-{good_order['category']}'] == 'Order': 
-            good_dict_list = store[good_order["category"]]
-            good_dict = good_dict_list[good_order["good"]]
-            recipe = good_dict['recipe']
-            for item_dict_list in inventory.values():
+            good_dict_list = store[good_order["category"]] # get good list of catecory
+            recipe = [good_dict['recipe'] for good_dict in good_dict_list if good_dict["good"] == good_order["good"]][0] # get recipe of the good
+            for item_dict_list in inventory.values(): # take from inventory acodring to the reicpe and update producable in store
                 for item_dict in item_dict_list:
                     if item_dict['item'] in recipe.keys(): 
                         item_dict['stock'] -= int(good_order["quantity"]) * recipe[item_dict['item']]
@@ -785,7 +821,7 @@ async def order_goods_post(request: Request):
                 if good_dict['good'] == good_order["good"]: good_dict['ordered'] += int(good_order["quantity"])
 
         n = int(next(reversed(flow_log)))
-        flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':'Order', 'role':role, 'user': user, 'cat_comp':good_order['category'], 'item_good':good_order['good'], 'quantity':good_order['quantity'], 'value_ptice': good_order['price']}
+        flow_log[n+1] = {'time':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type':good_order["order_type"], 'role':role, 'user': user, 'cat_comp':good_order['category'], 'item_good':good_order['good'], 'quantity':good_order['quantity'], 'value_ptice': good_order['price']}
         good_order_list.append(good_order)
 
     for key in store.keys():
@@ -938,6 +974,7 @@ def check(request: Request):
 
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/check_output.html", {"last_form": last_subform_dict[user]})
 
+
 @app.post("/check_output")
 async def post_check(request: Request):
     role = request.cookies.get("role")
@@ -945,11 +982,10 @@ async def post_check(request: Request):
     user = request.cookies.get("user")
     if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
 
-    form = await request.form()
-    category = form.get('category')
+    category_list = user_dict[user]['categorys']
 
-    cat_param = quote_plus(category)
-    response = RedirectResponse(url=f"/output?category={cat_param}", status_code=status.HTTP_303_SEE_OTHER)
+    query = "categories=" + quote_plus(",".join(category_list))
+    response = RedirectResponse(url=f"/output?{query}", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
     response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
@@ -965,6 +1001,7 @@ def check(request: Request):
 
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/check_order.html", {"last_form": last_subform_dict[user]})
 
+
 @app.post("/check_order")
 async def post_check(request: Request):
     role = request.cookies.get("role")
@@ -977,6 +1014,9 @@ async def post_check(request: Request):
     response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
+
+
+
 
 
 
