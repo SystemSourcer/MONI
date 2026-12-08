@@ -8,31 +8,32 @@
   </head>
   <body>
     <div class="icon-moni" onclick="window.location.href='/dashboard'"><h1>MONI<h1></div>
-    <h1>Ausgabe: {{category}}</h1>
-    <h2>Hier können sie {{category}} ausgebben oder verkaufen.</h2>
+    <h1>Ausgabe: {{category_list | join(', ')}}</h1>
+    <h2>Hier können sie {{category_list | join(', ')}} ausgebben oder verkaufen.</h2>
     <p>Tippen oder klicken Sie einfach auf die entsprechenden Schaltflächen.</p>
     {% if error %}<p class="error">{{ error }}</p>{% endif %}
     <form class="button-grid">
       <button style="font-size : 2dvw; width: 12dvw; height: 7dvw;" type="button" id="togfree" onclick="toggleFree()" >Free</button>
       <button style="font-size : 2dvw; width: 12dvw; height: 7dvw;" type="button" id="togret" onclick="toggleRet()" >Return</button>
-      {% for item_dict in inventory['System'] %}
-        {% if item_dict['quantity'] - item_dict['ordered'] > 0 %}
-          <button style="font-size : 2dvw; width: 12dvw; height: 7dvw; background-color: {{settings['Color-System']}}" type="button" data-item="{{ item_dict['item'] }}" data-quantity="{{ item_dict['quantity'] }}" data-ordered="{{ item_dict['ordered'] }}" data-value="{{ item_dict['value'] }}" onclick="addItem(this.dataset.item, this.dataset.quantity, this.dataset.ordered, parseFloat(this.dataset.value))">{{item_dict['item']}}<br>{{item_dict['value']}}€</button>
+      {% for good_dict in store['System'] %}
+        {% if good_dict['producable'] - good_dict['ordered'] > 0 %}
+          <button style="font-size : 2dvw; width: 12dvw; height: 7dvw; background-color: {{settings['Color-System']}}" type="button" data-category="System" data-good="{{ good_dict['good'] }}" data-producable="{{ good_dict['producable'] }}" data-ordered="{{ good_dict['ordered'] }}" data-price="{{ good_dict['price'] }}" onclick="addGood(this.dataset.category, this.dataset.good, this.dataset.producable, this.dataset.ordered, parseFloat(this.dataset.price))">{{good_dict['good']}}<br>{{good_dict['price']}}€</button>
         {% endif %}
       {% endfor %}
-      {% for item_dict in inventory[category] %}
-        {% if item_dict['quantity'] - item_dict['ordered'] > 0 %}
-          <button style="font-size : 2dvw; width: 12dvw; height: 7dvw; background-color: {{settings['Color-'~category]}}" type="button" data-item="{{ item_dict['item'] }}" data-quantity="{{ item_dict['quantity'] }}" data-ordered="{{ item_dict['ordered'] }}" data-value="{{ item_dict['value'] }}" onclick="addItem(this.dataset.item, this.dataset.quantity, this.dataset.ordered, parseFloat(this.dataset.value))">{{item_dict['item']}}<br>{{item_dict['value']}}€</button>
-        {% endif %}
+      {% for category in category_list %}
+        {% for good_dict in store[category] %}
+          {% if good_dict['producable'] - good_dict['ordered'] > 0 %}
+            <button style="font-size : 2dvw; width: 12dvw; height: 7dvw; background-color: {{settings['Color-'~category]}}" type="button" data-category="{{ category }}" data-good="{{ good_dict['good'] }}" data-producable="{{ good_dict['producable'] }}" data-ordered="{{ good_dict['ordered'] }}" data-price="{{ good_dict['price'] }}" onclick="addGood(this.dataset.category, this.dataset.good, this.dataset.producable, this.dataset.ordered, parseFloat(this.dataset.price))">{{good_dict['good']}}<br>{{good_dict['price']}}€</button>
+          {% endif %}
+        {% endfor %}
       {% endfor %}
     </form>
     <form id="OutputForm" method="post" action="/output">
       <input type="hidden" id="form_uuid" name="form_uuid" value="{{ form_uuid }}">
-      <input type="hidden" id="category" name="category" value="{{ category }}">
       <label>Artikel:</label>
       <label>Menge:</label>
       <label>Wert in €:</label>
-      <span class="grid-spacer"></span> 
+      <label>Zusatz:</label>
       <hr id="hrForm">
       <button type="submit" id="giveOut" >Ausgeben</button>
       <label>Gesamtwert in €:</label>
@@ -43,6 +44,7 @@
       <h2>Bestellung Nummer {{ prepare_order_key_list[i] }} für Platz {{ prepare_order_list[i]['place'] }}:</h2>
       <form id="PrepareForm_{{i}}" method="post" action="/prepared">
         <input type="hidden" name="order_key" value="{{ prepare_order_key_list[i] }}">
+        <input type="hidden" id="order-{{i}}_category" name="order-{{i}}_category" value="{{ prepare_order_list[i]['category'] }}">
         <label  for="negotiator"> Bestellt von:</label>
         <input type="text" value="{{ prepare_order_list[i]['negotiator'] }}" readonly>
         <label for="order-time">Bestellt am/um:</label>
@@ -55,12 +57,12 @@
         <label>Artikel:</label>
         <label>Menge:</label>
         <label style="grid-column: 3 / span 2">Zusatz:</label>
-        {% for item in prepare_order_list[i]['items'] %}
-            <input type="text" value="{{item['item']}}">
-            <input type="text" value="{{item['quantity']}}">
-            <input style="grid-column: 3 / span 2" type="text" value="{{item['custom']}}">
+        {% for good in prepare_order_list[i]['goods'] %}
+            <input type="text" value="{{good[good]}}">
+            <input type="text" value="{{good['producable']}}">
+            <input style="grid-column: 3 / span 2" type="text" value="{{good['custom']}}">
         {% endfor %}
-        {% if settings['Auto_Prepare-'~category] != 'Off' %}
+        {% if settings['Auto_Prepare-'+prepare_order_list[i]['category']] != 'Off' %}
           <progress style="grid-column: 1 / span 3; border-radius: 10px; height: 30px" id="timeProgress_{{i}}" value="0" max="1200"></progress>
         {% else %}
           <span class="grid-spacer"></span> 
@@ -71,6 +73,7 @@
       </form>
     {% endfor %}
     <script>
+      const settings = {{ settings | tojson }};
       const element = document.body;
       if (window.sessionStorage.getItem('Mode') === 'dark') {
         element.classList.toggle("dark-mode");
@@ -83,7 +86,9 @@
       let free = false
       let ret = false
 
-      const auto_prep = "{{settings['Auto_Prepare-'~category]}}"
+      const category = document.getElementById("order-0_category").value
+      const auto_prep = settings[`Auto_Prepare-${category}`];
+    
       if ( auto_prep !== '0') {
         var pbar = document.getElementById("timeProgress_0")
         var intervalId = setInterval(autoPrepare,100)
@@ -127,42 +132,48 @@
       subbut.textContent = 'Wird gesendet...';
     });
 
-    function addItem(name, max_quantity, ordered, valuePerUnit) {
+    function addGood(cat, name, producable, ordered, pricePerUnit) {
       clearInterval(intervalId);
       clearInterval(intervalRl);
       
       let term = ''
       if (free) {term = `${term}_free`}
       if (ret) {term = `${term}_ret`}
-      let item = document.querySelector(`input[name="${name}_item${term}"]`);
+      let category = document.querySelector(`input[name="${name}_category${term}"]`);
+      let good = document.querySelector(`input[name="${name}_good${term}"]`);
       let quantity = document.querySelector(`input[name="${name}_quantity${term}"]`);
-      let value    = document.querySelector(`input[name="${name}_value${term}"]`);
+      let price    = document.querySelector(`input[name="${name}_price${term}"]`);
+      let custom = document.querySelector(`input[name="${name}_custom${term}"]`);
       let total = document.querySelector(`input[name="total"]`);
-
-      // Falls es noch nicht existiert, anlegen
-      if (!item) {
-        item = document.createElement('input');
-        item.name = `${name}_item${term}`
-        item.value = name;
-        item.readOnly = true;
+      // if the good is not already listet in thge form
+      if (!good) {
+        category = document.createElement('input');
+        category.name = `${name}_category${term}`;
+        category.value = cat;
+        category.type = 'hidden';
+        good = document.createElement('input');
+        good.name = `${name}_good${term}`
+        good.value = name;
+        good.readOnly = true;
         quantity = document.createElement('input');
         quantity.type = 'number';
         quantity.name = `${name}_quantity${term}`;  
         quantity.value = "0";
         quantity.min = "-100";
-        quantity.max = max_quantity - ordered;
+        quantity.max = producable - ordered;
         quantity.step = "1";
-        value = document.createElement('input');
-        value.type = 'text';
-        value.name = `${name}_value${term}`;  
-        value.value = "0";
-        value.readOnly = true;
-        const gridSpacer = document.createElement('span');
-        gridSpacer.className = 'grid-spacer';
-        form.insertBefore(item, hrForm)
+        price = document.createElement('input');
+        price.type = 'text';
+        price.name = `${name}_price${term}`;  
+        price.value = "0";
+        price.readOnly = true;
+        custom = document.createElement('input');
+        custom.name = `${name}_custom${term}`; 
+        form.insertBefore(category, hrForm)
+        form.insertBefore(good, hrForm)
         form.insertBefore(quantity, hrForm)
-        form.insertBefore(value, hrForm)
-        form.insertBefore(gridSpacer, hrForm);
+        form.insertBefore(price, hrForm)
+        form.insertBefore(custom, hrForm)
         document.getElementById("paid").disabled = false;
         // Kopplung nur einmal einrichten:
         let isUpdating = false;
@@ -172,19 +183,19 @@
           isUpdating = true;
           const q = parseFloat(quantity.value);
           if (q === 0){
-            item.remove();
+            good.remove();
             quantity.remove();
-            value.remove();
-            gridSpacer.remove()
+            price.remove();
+            custom.remove()
           } else if (free) {
-            value.value = "0"
+            price.value = "0"
           } else {
-            value.value = isNaN(q) ? '' : (q * valuePerUnit).toFixed(2);
+            price.value = isNaN(q) ? '' : (q * pricePerUnit).toFixed(2);
           }
           
           let sum = 0;
-          const valueFields = document.querySelectorAll(('input[name*="value"]'));
-          valueFields.forEach(p => {
+          const priceFields = document.querySelectorAll(('input[name*="price"]'));
+          priceFields.forEach(p => {
             const v = Number(p.value);
             if (!isNaN(v)) {
               sum += v;
@@ -200,19 +211,19 @@
       if (ret) {
       quantity.value = current - 1  
       } else {
-      quantity.value = Math.min(current + 1, parseInt(max_quantity) - parseInt(ordered));
+      quantity.value = Math.min(current + 1, parseInt(producable) - parseInt(ordered));
       }
 
       const q = parseFloat(quantity.value);
       if (free) {
-        value.value = "0"
+        price.value = "0"
       } else {
-      value.value = isNaN(q) ? '' : (q * valuePerUnit).toFixed(2);
+      price.value = isNaN(q) ? '' : (q * pricePerUnit).toFixed(2);
       }
 
       let sum = 0;
-      const valueFields = document.querySelectorAll(('input[name*="value"]'));
-      valueFields.forEach(p => {
+      const priceFields = document.querySelectorAll(('input[name*="price"]'));
+      priceFields.forEach(p => {
         const v = Number(p.value);
         if (!isNaN(v)) {
           sum += v;

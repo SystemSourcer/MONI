@@ -15,7 +15,7 @@
       <label>Artikel:</label>
       <label>Menge:</label>
       <label>Wert in €:</label>
-      <span class="grid-spacer"></span> 
+      <label>Zusatz:</label>
       {% for field_name, field_value in last_form.items() %}
         {% if 'category' in field_name or 'total' in field_name or 'uuid' in field_name %}
           <input type="hidden", name="{{field_name}}" value="{{field_value}}" >
