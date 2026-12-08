@@ -65,9 +65,18 @@ body.dark-mode input{
   color: #f7f7f7;
 }
 
+select {
+  width: 100%;
+  padding: 0.5dvw;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 1rem;
+}
+
 button {
   font-size: 1rem;
   padding: 0.5dvw;
+  border-radius: 1em;
 }
 
 table { 
