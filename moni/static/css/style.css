@@ -60,6 +60,14 @@ input {
   font-size: 1rem;
 }
 
+output {
+  width: 100%;
+  padding: 0.5dvw;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 1rem;
+}
+
 body.dark-mode input{
   background: #404040;
   color: #f7f7f7;
