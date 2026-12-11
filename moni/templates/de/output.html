@@ -45,11 +45,11 @@
       <form id="PrepareForm_{{i}}" method="post" action="/prepared">
         <input type="hidden" name="order_key" value="{{ prepare_order_key_list[i] }}">
         <input type="hidden" id="order-{{i}}_category" name="order-{{i}}_category" value="{{ prepare_order_list[i]['category'] }}">
-        <label  for="negotiator"> Bestellt von:</label>
+        <label for="negotiator"> Bestellt von:</label>
         <input type="text" value="{{ prepare_order_list[i]['negotiator'] }}" readonly>
         <label for="order-time">Bestellt am/um:</label>
         <input type="text" value="{{ prepare_order_list[i]['ordered'] }}" readonly>
-        <label  for="issuer"> Ausgeteilt von:</label>
+        <label for="issuer"> Ausgeteilt von:</label>
         <input type="text" value="{{ prepare_order_list[i]['issuer'] }}" readonly>
         <label for="issue-time">Ausgeteilt am/um:</label>
         <input type="text" value="{{ prepare_order_list[i]['issued'] }}" readonly>
