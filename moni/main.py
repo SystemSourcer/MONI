@@ -15,6 +15,82 @@ from fastapi.responses import FileResponse
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+# Some global shit
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.connect(("8.8.8.8", 80))
+ip_addr = s.getsockname()[0]
+s.close()
+qrc = qrcode.QRCode()
+qrc.add_data('http://' + ip_addr + ':8000')
+qrc.make()
+qrc_img = qrc.make_image()
+qrc_img.save('/workspace/moni/static/images/qrcode.png')
+
+app = FastAPI()
+app.mount("/static", StaticFiles(directory="moni/static"), name="static")
+templates = Jinja2Templates(directory="./moni/templates")
+
+role_dict = {
+    'master': {'password': '887375daec62a9f02d32a63c9e14c7641a9a8a42e4fa8f6590eb928d9744b57bb5057a1d227e4d40ef911ac030590bbce2bfdb78103ff0b79094cee8425601f5'},
+    'organizer': {'password': '90fbf0437ab78f1225d82922259cc59006d6f2da2b6ea775bb5e3d69e333c64fb64d0d1c534b6bf2c335fff54f036a4fe195ab95d74434c6ee7720a75c27ece0'},
+    'negotiator': {'password': '5cfaeeaacc1626610030d4c4f2a701d2aba37fb28d5d861ab29707e5c9e4d0b6883abba4887ae9460bdd37195576a9eacf389948e2d295ef82b5ce59d63115f1'},
+    'issuer': {'password': '90dace0b9ded9e083f602834e45aaaec05623d928d85dd41e61f70f9229629ad93ff29ecf6a2e3039f354cd94b279c50f63c2cee3c176c07126d028ee39bb705'},
+}
+
+user_dict = dict()
+
+keywords_dict = {'en':{'order':'Order', 'place':'Place', 'negotiator':'Negotiator', 'organizer':'Preparer', 'message':'Message', 'from':'from'}, 
+                 'de':{'order':'Bestellung', 'place':'Platz', 'negotiator':'Besteller', 'organizer':'Vorbereiter', 'message':'Nachricht', 'from':'von'}
+                }
+
+last_subform_dict = dict()
+
+try: 
+    with open("/workspace/data/settings.json", "r", encoding="utf-8") as settings_file:
+        settings_dict  = json.load(settings_file)
+
+except: settings_dict = {'Event':'MONI-Event', 'Host':'Musikverein Scharnestetten e.V. 1925', 'Issuer': 'Off', 'Language': 'en', 'Bon_Row_Chars': 48}
+
+try:
+    with open("/workspace/data/place.json", "r", encoding="utf-8") as place_file:
+        place_dict  = json.load(place_file)
+
+except:
+    place_dict = {'To-Go':False, 'Take':False, 'cat_1':False, 'cat_2':False, 'cat_3':False, 'cat_4':False, 'cat_5':False, 'cat_6':False, 'cat_7':False, 'cat_8':False}
+    letter_list =  list(string.ascii_uppercase) # + [a + b for a in string.ascii_uppercase for b in string.ascii_uppercase]
+    for letter in letter_list:
+        for number in range(10):
+            place_dict[letter+'-'+str(number)]=False
+
+try:
+    with open("/workspace/data/inventory.json", "r", encoding="utf-8") as inventory_file:
+        inventory = json.load(inventory_file)
+
+except: inventory = dict()
+
+try:
+    with open('/workspace/data/store.json', "r", encoding="utf-8") as store_file:
+        store = json.load(store_file)
+
+except: store = dict()
+
+try:
+    with open("/workspace/data/flow_log.json", "r", encoding="utf-8") as flow_log_file:
+        flow_log  = json.load(flow_log_file)
+    
+    flow_log = {int(k): v for k, v in flow_log.items()} # because key are streings after loding but int wen createt thru the system
+
+except: flow_log = {0: {'time': datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type': 'init', 'role': 'System', 'user': 'System', 'cat_comp':'Init', 'item_good': 'Init', 'quantity': '0', 'value_ptice': '0'}} # need init entry becaus counts with last entry...
+
+try:
+    with open("/workspace/data/order_history.json", "r", encoding="utf-8") as order_history_file:
+        order_history = json.load(order_history_file)
+    
+    order_history = {int(k): v for k, v in order_history.items()} # because key are strings after loding but int wen createt thru the system
+
+except: order_history = {0: {'place':'init', 'category':'Init', 'items':[{'category':'Init', 'item':'Init', 'count':'2', 'custom':'No real Order'},{'category':'Init_1', 'item':'Init_1', 'count':'1', 'custom':'No real Order'},{'category':'Init_2', 'item':'Init_2', 'count':'3', 'custom':'No real Order'}], 'negotiator':'System_n', 'organizer':'System_o' ,'issuer':'System_i', 'ordered':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'prepared':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'issued':datetime.now().strftime("%Y-%m-%dT%H:%M")}}
+
+
 # Functions
 def print_order(order_key, address=None): #https://python-escpos.readthedocs.io/en/latest/api/escpos.html#escpos.escpos.Escpos.image
     """ 
@@ -124,90 +200,20 @@ def update_producable():
 
             good_dict['producable'] = min(producable)
 
-s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-s.connect(("8.8.8.8", 80))
-ip_addr = s.getsockname()[0]
-s.close()
-qrc = qrcode.QRCode()
-qrc.add_data('http://' + ip_addr + ':8000')
-qrc.make()
-qrc_img = qrc.make_image()
-qrc_img.save('/workspace/moni/static/images/qrcode.png')
-
-app = FastAPI()
-app.mount("/static", StaticFiles(directory="moni/static"), name="static")
-templates = Jinja2Templates(directory="./moni/templates")
-
-role_dict = {
-    'master': {'password': '887375daec62a9f02d32a63c9e14c7641a9a8a42e4fa8f6590eb928d9744b57bb5057a1d227e4d40ef911ac030590bbce2bfdb78103ff0b79094cee8425601f5'},
-    'organizer': {'password': '90fbf0437ab78f1225d82922259cc59006d6f2da2b6ea775bb5e3d69e333c64fb64d0d1c534b6bf2c335fff54f036a4fe195ab95d74434c6ee7720a75c27ece0'},
-    'negotiator': {'password': '5cfaeeaacc1626610030d4c4f2a701d2aba37fb28d5d861ab29707e5c9e4d0b6883abba4887ae9460bdd37195576a9eacf389948e2d295ef82b5ce59d63115f1'},
-    'issuer': {'password': '90dace0b9ded9e083f602834e45aaaec05623d928d85dd41e61f70f9229629ad93ff29ecf6a2e3039f354cd94b279c50f63c2cee3c176c07126d028ee39bb705'},
-}
-
-user_dict = dict()
-
-keywords_dict = {'en':{'order':'Order', 'place':'Place', 'negotiator':'Negotiator', 'organizer':'Preparer', 'message':'Message', 'from':'from'}, 
-                 'de':{'order':'Bestellung', 'place':'Platz', 'negotiator':'Besteller', 'organizer':'Vorbereiter', 'message':'Nachricht', 'from':'von'}
-                }
-
-last_subform_dict = dict()
-
-try: 
-    with open("/workspace/data/settings.json", "r", encoding="utf-8") as settings_file:
-        settings_dict  = json.load(settings_file)
-
-except: settings_dict = {'Event':'MONI-Event', 'Host':'Musikverein Scharnestetten e.V. 1925', 'Issuer': 'Off', 'Language': 'en', 'Bon_Row_Chars': 48}
-
-try:
-    with open("/workspace/data/place.json", "r", encoding="utf-8") as place_file:
-        place_dict  = json.load(place_file)
-
-except:
-    place_dict = {'To-Go':False, 'Take':False, 'cat_1':False, 'cat_2':False, 'cat_3':False, 'cat_4':False, 'cat_5':False, 'cat_6':False, 'cat_7':False, 'cat_8':False}
-    letter_list =  list(string.ascii_uppercase) # + [a + b for a in string.ascii_uppercase for b in string.ascii_uppercase]
-    for letter in letter_list:
-        for number in range(10):
-            place_dict[letter+'-'+str(number)]=False
-
-try:
-    with open("/workspace/data/inventory.json", "r", encoding="utf-8") as inventory_file:
-        inventory = json.load(inventory_file)
-
-except: inventory = dict()
-
-try:
-    with open('/workspace/data/store.json', "r", encoding="utf-8") as store_file:
-        store = json.load(store_file)
-
-except: store = dict()
-
-try:
-    with open("/workspace/data/flow_log.json", "r", encoding="utf-8") as flow_log_file:
-        flow_log  = json.load(flow_log_file)
-    
-    flow_log = {int(k): v for k, v in flow_log.items()} # because key are streings after loding but int wen createt thru the system
-
-except: flow_log = {0: {'time': datetime.now().strftime("%Y-%m-%dT%H:%M"), 'type': 'init', 'role': 'System', 'user': 'System', 'cat_comp':'Init', 'item_good': 'Init', 'quantity': '0', 'value_ptice': '0'}} # need init entry becaus counts with last entry...
-
-try:
-    with open("/workspace/data/order_history.json", "r", encoding="utf-8") as order_history_file:
-        order_history = json.load(order_history_file)
-    
-    order_history = {int(k): v for k, v in order_history.items()} # because key are strings after loding but int wen createt thru the system
-
-except: order_history = {0: {'place':'init', 'category':'Init', 'items':[{'category':'Init', 'item':'Init', 'count':'2', 'custom':'No real Order'},{'category':'Init_1', 'item':'Init_1', 'count':'1', 'custom':'No real Order'},{'category':'Init_2', 'item':'Init_2', 'count':'3', 'custom':'No real Order'}], 'negotiator':'System_n', 'organizer':'System_o' ,'issuer':'System_i', 'ordered':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'prepared':datetime.now().strftime("%Y-%m-%dT%H:%M"), 'issued':datetime.now().strftime("%Y-%m-%dT%H:%M")}}
-
+def sec_check(request: Request):
+    role = request.cookies.get("role")
+    session_id = request.cookies.get("session_id")
+    user = request.cookies.get("user")
+    checked = role is not None and session_id is not None and user is not None and user in user_dict and role in role_dict and role == user_dict[user]["role"] and session_id == user_dict[user]["session_id"]     
+    return role, user, checked
 
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
     return FileResponse("/workspace/moni/static/images/favicon.ico")
 
-
 @app.get("/")
 def root():
     return RedirectResponse(url="/login")
-
 
 @app.get("/login")
 def login_get(request: Request):
@@ -216,37 +222,47 @@ def login_get(request: Request):
 @app.post("/login")
 def login_post(request: Request, role: str = Form(...), user: str = Form(...), password: str = Form(...)):
     
-    if not role in role_dict.keys() or role_dict[role]["password"] != hashlib.sha512((password).encode()).hexdigest():
-        return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "Invalid passwort (for selected role)"})
+    if not role in role_dict.keys() or role_dict[role]["password"] != hashlib.sha512((password).encode()).hexdigest(): return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "Invalid passwort (for selected role)"})
     
-    if role == 'issuer' and not settings_dict["issuer"]:
-        return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "Issuer is not activated..."})
+    if role == 'issuer' and not settings_dict["issuer"]: return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "Issuer is not activated..."})
 
-    if user in user_dict.keys():
-        return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "User is already loged in..."})
+    if user in user_dict.keys(): return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "User is already loged in..."})
     
-    else: user_dict[user] = dict() # create a key and a dict as Value for the user
+    else: user_dict[user] = {'login':datetime.now().strftime("%d.%m.%Y %H:%M:%S"), 'session_id':str(uuid.uuid4()), 'role':role, 'language':settings_dict['Language']} # create a key and a dict as Value for the user
 
     response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=hashlib.sha512((password).encode()).hexdigest(), httponly=True, samesite="lax")
+    response.set_cookie(key="session_id", value=user_dict[user]['session_id'], httponly=True, samesite="lax")
     response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
+    return response
+
+@app.post("/logout")
+async def logout(request: Request):
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
+    
+    form = await request.form()
+    user_to_logout = form.get("user_logout")
+    del user_dict[user_to_logout]
+    if user == user_to_logout:
+        response = RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+        response.delete_cookie("role")
+        response.delete_cookie("password")
+        response.delete_cookie("user")
+
+    else: response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
     return response
 
 @app.get("/dashboard")
 def dashboard(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login") 
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/dashboard.html", {"role": role, "user": user, "inventory":inventory, "store":store, "settings": settings_dict})
 
 @app.post("/dashboard")
 async def dashboard_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
     task = form.get("task")
@@ -259,22 +275,80 @@ async def dashboard_post(request: Request):
     if task == "Set_Value": response = RedirectResponse(url=f"/set_value?compartment={comp_param}", status_code=status.HTTP_303_SEE_OTHER)
     if task == "Set_Price": response = RedirectResponse(url=f"/set_price?category={cat_param}", status_code=status.HTTP_303_SEE_OTHER)
 
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
 
-@app.get("/logout")
-def logout(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
-    del user_dict[user]
-    response = RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    response.delete_cookie("role")
-    response.delete_cookie("password")
-    response.delete_cookie("user")
+@app.get("/place_management")
+def place_management(request: Request):
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/place_management.html", {"place_dict": place_dict})
+
+@app.post("/place_management") 
+async def place_management_post(request: Request, place: str = Form(...)):
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
+
+    if place_dict[place] == True: place_dict[place] = False
+    else: place_dict[place] = True
+
+    with open("/workspace/data/place.json", "w", encoding="utf-8") as place_file:
+        json.dump(place_dict, place_file, ensure_ascii=False, indent=2)
+
+    response = RedirectResponse(url="/place_management", status_code=status.HTTP_303_SEE_OTHER)
+    return response
+
+@app.get("/user_management")
+def user_management(request: Request):
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/user_management.html", {"user_dict": user_dict})
+
+@app.get("/settings")
+def settings(request: Request):
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
+    
+    for key in store.keys():
+        if f'Order-{key}' not in settings_dict: settings_dict[f'Order-{key}'] = 'Off'  # color code
+        if f'Color-{key}' not in settings_dict: settings_dict[f'Color-{key}'] = ''  # color code
+        if f'Printer-{key}' not in settings_dict: settings_dict[f'Printer-{key}'] = ''  # Off or Ip-Adress
+        if f'Order_Bon-{key}' not in settings_dict: settings_dict[f'Order_Bon-{key}'] = 'Off' # Off, Order or Prepare
+        if f'Output_Bon-{key}' not in settings_dict: settings_dict[f'Output_Bon-{key}'] = 'Off' # Off or On
+        if f'Auto_Prepare-{key}' not in settings_dict: settings_dict[f'Auto_Prepare-{key}'] = '0' # time in seconds
+
+    del_key_list = []
+    for key in settings_dict.keys():
+        if 'Order-' in key and key.removeprefix('Order-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Color-' in key and key.removeprefix('Color-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Printer-' in key and key.removeprefix('Printer-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Order_Bon-' in key and key.removeprefix('Order_Bon-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Output_Bon-' in key and key.removeprefix('Output_Bon-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+        if 'Auto_Prepare-' in key and key.removeprefix('Auto_Prepare-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
+    
+    #print(del_key_list)
+    for key in del_key_list:
+        del [settings_dict[key]]
+
+    return templates.TemplateResponse(request, f"{settings_dict['Language']}/settings.html", {"settings": settings_dict})
+
+@app.post("/settings")
+async def settings_post(request: Request):
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
+
+    form = await request.form()
+
+    for field_name, field_content in form.items():
+        if field_content == "#000000": field_content = '' # if no value choosen, then empy sring... this wil lead to deafult in java scipt
+        print(f"New setting for {field_name}: {field_content}")
+        settings_dict[field_name] = field_content
+
+    if settings_dict['Language'] == 'de': locale.setlocale(locale.LC_TIME, "de_DE.UTF-8") # for german month names
+
+    with open("/workspace/data/settings.json", "w", encoding="utf-8") as settings_file:
+        json.dump(settings_dict, settings_file, ensure_ascii=False, indent=2)    
+
+    response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
     return response
 
 @app.get("/input")
@@ -287,10 +361,8 @@ def input(request: Request):
 
 @app.post("/input")
 async def input_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
     compartment = form.get("compartment")
@@ -330,9 +402,6 @@ async def input_post(request: Request):
         json.dump(flow_log, flow_log_file, ensure_ascii=False, indent=2)
 
     response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
 
 @app.get("/production")
@@ -345,10 +414,8 @@ def production(request: Request):
 
 @app.post("/production")
 async def production_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
     print(form.get('amount_0'))
@@ -384,26 +451,18 @@ async def production_post(request: Request):
         json.dump(store, store_file, ensure_ascii=False, indent=2)
 
     response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
 
 @app.get("/set_stock")
 def set_stock(request: Request, compartment: str):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/set_stock.html", {"assortment": inventory[compartment]})
-
 
 @app.post("/set_stock") 
 async def set_stock_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
 
@@ -427,27 +486,18 @@ async def set_stock_post(request: Request):
         json.dump(flow_log, flow_log_file, ensure_ascii=False, indent=2)
 
     response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
 
 @app.get("/set_value")
 def set_value(request: Request, compartment: str):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/set_value.html", {"assortment": inventory[compartment]})
-
 
 @app.post("/set_value") 
 async def set_value_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
 
@@ -461,27 +511,18 @@ async def set_value_post(request: Request):
         json.dump(inventory, inventory_file, ensure_ascii=False, indent=2)
 
     response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
 
 @app.get("/set_price")
 def set_price(request: Request, category: str):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/set_price.html", {"assortment": store[category]})
-
 
 @app.post("/set_price") 
 async def set_price_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
 
@@ -495,113 +536,18 @@ async def set_price_post(request: Request):
         json.dump(store, store_file, ensure_ascii=False, indent=2)
 
     response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
-
-@app.get("/settings")
-def settings(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
-    
-    for key in store.keys():
-        if f'Order-{key}' not in settings_dict: settings_dict[f'Order-{key}'] = 'Off'  # color code
-        if f'Color-{key}' not in settings_dict: settings_dict[f'Color-{key}'] = ''  # color code
-        if f'Printer-{key}' not in settings_dict: settings_dict[f'Printer-{key}'] = ''  # Off or Ip-Adress
-        if f'Order_Bon-{key}' not in settings_dict: settings_dict[f'Order_Bon-{key}'] = 'Off' # Off, Order or Prepare
-        if f'Output_Bon-{key}' not in settings_dict: settings_dict[f'Output_Bon-{key}'] = 'Off' # Off or On
-        if f'Auto_Prepare-{key}' not in settings_dict: settings_dict[f'Auto_Prepare-{key}'] = '0' # time in seconds
-
-    del_key_list = []
-    for key in settings_dict.keys():
-        if 'Order-' in key and key.removeprefix('Order-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-        if 'Color-' in key and key.removeprefix('Color-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-        if 'Printer-' in key and key.removeprefix('Printer-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-        if 'Order_Bon-' in key and key.removeprefix('Order_Bon-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-        if 'Output_Bon-' in key and key.removeprefix('Output_Bon-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-        if 'Auto_Prepare-' in key and key.removeprefix('Auto_Prepare-') not in store.keys(): del_key_list.append(key) # remove settings for no longer existing categorys
-    
-    #print(del_key_list)
-    for key in del_key_list:
-        del [settings_dict[key]]
-
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/settings.html", {"settings": settings_dict})
-
-
-@app.post("/settings")
-async def settings_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
-
-    form = await request.form()
-
-    for field_name, field_content in form.items():
-        if field_content == "#000000": field_content = '' # if no value choosen, then empy sring... this wil lead to deafult in java scipt
-        print(f"New setting for {field_name}: {field_content}")
-        settings_dict[field_name] = field_content
-
-    if settings_dict['Language'] == 'de': locale.setlocale(locale.LC_TIME, "de_DE.UTF-8") # for german month names
-
-    with open("/workspace/data/settings.json", "w", encoding="utf-8") as settings_file:
-        json.dump(settings_dict, settings_file, ensure_ascii=False, indent=2)    
-
-    response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
-    return response
-
-
-@app.get("/place_management")
-def place_management(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/place_management.html", {"place_dict": place_dict})
-
-
-@app.post("/place_management") 
-async def place_management_post(request: Request, place: str = Form(...)):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
-
-    if place_dict[place] == True: place_dict[place] = False
-    else: place_dict[place] = True
-
-    with open("/workspace/data/place.json", "w", encoding="utf-8") as place_file:
-        json.dump(place_dict, place_file, ensure_ascii=False, indent=2)
-
-    response = RedirectResponse(url="/place_management", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
-    return response
-
 
 @app.get("/output_category")
 def output_category(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/output_category.html", {"store": store, "settings": settings_dict})
-
 
 @app.post("/output_category")
 async def output_category_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     category_list = list()
     form = await request.form()
@@ -612,18 +558,12 @@ async def output_category_post(request: Request):
 
     query = "categories=" + quote_plus(",".join(category_list))
     response = RedirectResponse(url=f"/output?{query}", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
 
 @app.get("/output")
 def output(request: Request, categories: str ):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     category_list = categories.split(",") if categories else []
     prepare_order_key_list = [key for key, order in order_history.items() if order['organizer'] == user and order['prepared'] == None]
@@ -646,13 +586,10 @@ def output(request: Request, categories: str ):
     prepare_order_list = [order_history[key] for key in prepare_order_key_list]
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/output.html", {"form_uuid":str(uuid.uuid4()), "category_list":category_list, "store": store, "prepare_order_key_list":prepare_order_key_list, "prepare_order_list": prepare_order_list, "settings": settings_dict})
 
-
 @app.post("/output")
 async def output_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
     last_subform_dict[user] = dict(form)
@@ -708,18 +645,12 @@ async def output_post(request: Request):
 
 
     response = RedirectResponse(url=f"/check_output", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
 
 @app.post("/prepared")
 async def prepared_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
     print(form)
@@ -745,45 +676,30 @@ async def prepared_post(request: Request):
 
     cat_param = quote_plus(category)
     response = RedirectResponse(url=f"/output?category={cat_param}", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
 
 @app.get("/balance_sheet")
 def balance_sheet(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/balance_sheet.html", {"flow_log": flow_log, "inventory": inventory, "store":store})
-
 
 @app.get("/order_place")
 def order_place(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/order_place.html", {"place_dict": place_dict})
-
 
 @app.post("/order_place") 
 async def order_place_post(request: Request, place: str = Form(...)):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
     return templates.TemplateResponse(request,f"{settings_dict['Language']}/order_goods.html", {"form_uuid":str(uuid.uuid4()),"place": place, "store": store, "settings": settings_dict})
-
 
 @app.post("/order_goods")
 async def order_goods_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
     last_subform_dict[user] = dict(form)
@@ -850,18 +766,12 @@ async def order_goods_post(request: Request):
 
     response = RedirectResponse(url=f"/check_order", status_code=status.HTTP_303_SEE_OTHER)
     #response = RedirectResponse(url=f"/order_place", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
 
 @app.get("/issue")
 def issue(request:Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     issue_order_key_list = [key for key, order in order_history.items() if order['issuer'] == user and order['issued'] == None]
     
@@ -886,13 +796,10 @@ def issue(request:Request):
 
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/issue.html", {"issue_order_key_list":issue_order_key_list, "issue_order_list": issue_order_list})
 
-
 @app.post("/issue")
 async def issue_post(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
     print(form)
@@ -918,18 +825,12 @@ async def issue_post(request: Request):
 
     if action == "Issue_Next": response = RedirectResponse(url=f"/issue", status_code=status.HTTP_303_SEE_OTHER)
     elif action == "Issue_Dashboard": response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
 
 @app.get("/printer")
 def printer(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
    
     printer_list = []
     for key, val in settings_dict.items():
@@ -940,13 +841,10 @@ def printer(request: Request):
     else:
         return templates.TemplateResponse(request, f"{settings_dict['Language']}/printer.html", {"error": "Bon printing is not activated..."})
 
-
 @app.post("/printer")
 async def post_printer(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     form = await request.form()
     use_case = form.get("use_case")
@@ -959,63 +857,40 @@ async def post_printer(request: Request):
             if value: print_palce(key,address)
 
     response = RedirectResponse(url=f"/printer", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
 
 @app.get("/check_output")
 def check(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/check_output.html", {"last_form": last_subform_dict[user]})
 
-
 @app.post("/check_output")
 async def post_check(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     category_list = user_dict[user]['categorys']
 
     query = "categories=" + quote_plus(",".join(category_list))
     response = RedirectResponse(url=f"/output?{query}", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
 
 @app.get("/check_order")
 def check(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
 
     return templates.TemplateResponse(request, f"{settings_dict['Language']}/check_order.html", {"last_form": last_subform_dict[user]})
 
-
 @app.post("/check_order")
 async def post_check(request: Request):
-    role = request.cookies.get("role")
-    password = request.cookies.get("password")
-    user = request.cookies.get("user")
-    if not role or password != role_dict[role]["password"]: return RedirectResponse(url="/login") 
+    role, user, checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
     
     response = RedirectResponse(url=f"/order_place", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(key="role", value=role, httponly=True, samesite="lax")
-    response.set_cookie(key="password", value=password, httponly=True, samesite="lax")
-    response.set_cookie(key="user", value=user, httponly=True, samesite="lax")
     return response
-
-
 
 
 
