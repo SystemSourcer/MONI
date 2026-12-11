@@ -19,9 +19,10 @@
     <form class="button-grid">
       {% if role == "master" %}
         <button type="button" onclick="window.location.href='/place_management'">Platz Verwaltung</button>
-        <button type="button" onclick="window.location.href='/balance_sheet'">Bilanzblatt</button>
+        <button type="button" onclick="window.location.href='/user_management'">Nutzerverwaltung</button>
         <button type="button" onclick="window.location.href='/settings'">Einstellungen</button>
         <button type="button" onclick="window.location.href='/printer'">Drucker</button>
+        <button type="button" onclick="window.location.href='/balance_sheet'">Bilanzblatt</button>
       {% endif %}
       {% if (role == "organizer") or (role == "master") %}
         <button type="button" onclick="window.location.href='/input'">Eingabe</button>
@@ -34,6 +35,8 @@
       {% if settings['Issuer'] == 'Yes' %}
         <button type="button" onclick="window.location.href='/issue'">Austragen</button>
       {% endif %}
+      <button type="button" onclick="window.location.href='/message'">Nachricht</button>
+      <button type="button" onclick="window.location.href='/user_info'">Benutzer</button>
       <button type="button" onclick="window.location.href='/logout'">Abmelden</button>
     </form>
       <h2>Inventar / Lager:</h2>
