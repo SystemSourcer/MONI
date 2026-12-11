@@ -19,13 +19,13 @@
       <span class="grid-spacer"></span>
       {% for option, val in settings.items() %}
         {% if 'Color-' in option %}
-          <input id="{{ option }}_option" value="{{ option}}" readonly>
+          <output id="{{ option }}_option">{{option}}</output>
           <input type="color" id="{{ option }}_value" value="{{ val }}" disabled>
           <input type="color" name="{{ option }}" id="{{ option }}_new_val" value="{{ val }}" required>
           <span class="grid-spacer"></span>
         {% elif 'Order_Bon' in option %}
-          <input id="{{ option }}_option" value="{{ option}}" readonly>
-          <input id="{{ option }}_value" value="{{ val }}" readonly> 
+          <output id="{{ option }}_option">{{option}}</output>
+          <output id="{{ option }}_value">{{val}}</output>
           <select name="{{ option }}" id="{{ option }}_new_val" required>
             <option value="Off" {% if val == "Off" %} selected {% endif %}>Aus</option>
             <option value="Order" {% if val == "Order" %} selected {% endif %}>Bestellung</option>
@@ -33,29 +33,29 @@
           </select>
           <span class="grid-spacer"></span>    
         {% elif 'Language' in option %}
-          <input id="{{ option }}_option" value="{{ option}}" readonly>
-          <input id="{{ option }}_value" value="{{ val }}" readonly> 
+          <output id="{{ option }}_option">{{option}}</output>
+          <output id="{{ option }}_value">{{val}}</output> 
           <select name="{{ option }}" id="{{ option }}_new_val" required>
             <option value="en" {% if val == "en" %} selected {% endif %}>Englisch</option>
             <option value="de" {% if val == "de" %} selected {% endif %}>Deutsch</option>
           </select>
           <span class="grid-spacer"></span>       
         {% elif 'Output_Bon' in option or 'Issuer' in option or 'Order' in option %}
-          <input id="{{ option }}_option" value="{{ option}}" readonly>
-          <input id="{{ option }}_value" value="{{ val }}" readonly>
+          <output id="{{ option }}_option">{{option}}</output>
+          <output id="{{ option }}_value">{{val}}</output>
           <select name="{{ option }}" id="{{ option }}_new_val" required>
             <option value="Off" >Aus</option>
             <option value="On" {% if val == "On" %} selected {% endif %}>An</option>
           </select>
           <span class="grid-spacer"></span>
         {% elif 'Auto_Prepare-' in option or 'Row_Chars' in option %}
-          <input id="{{ option }}_option" value="{{ option}}" readonly>
-          <input type="number" id="{{ option }}_value" value="{{ val }}" readonly>
+          <output id="{{ option }}_option">{{option}}</output>
+          <output type="number" id="{{ option }}_value">{{val}}</output>
           <input type="number" name="{{ option }}" id="{{ option }}_new_val" min="0" max="120" step="1" value="{{ val }}" required>
           <span class="grid-spacer"></span>
         {% else %}
-          <input id="{{ option }}_option" value="{{ option}}" readonly>
-          <input id="{{ option }}_value" value="{{ val }}" readonly>
+          <output id="{{ option }}_option">{{option}}</output>
+          <output id="{{ option }}_value">{{val}}</output>
           <input name="{{ option }}" id="{{ option }}_new_val" value="{{ val }}" >
           <span class="grid-spacer"></span>
         {% endif %}
