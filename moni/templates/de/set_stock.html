@@ -20,7 +20,7 @@
       {% for item_dict in assortment %}
         <input id="{{item_dict['item']}}_item" value="{{item_dict['item']}}" readonly>
         <input type="number" id="{{item_dict['item']}}_value" value="{{item_dict['stock']}}" readonly>
-        <input type="number" name="{{item_dict['item']}}" id="{{item_dict['item']}}_new_value" value="{{item_dict['stock']}}" min="0" max="8192" step="1" required>
+        <input type="number" name="{{item_dict['item']}}" id="{{item_dict['item']}}_new_value" value="{{item_dict['stock']}}" min="0" max="8192" step="0.1" required>
         <span class="grid-spacer"></span>
       {% endfor %}
       <span class="grid-spacer"></span> 
