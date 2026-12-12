@@ -18,19 +18,19 @@
         <output id="{{user}}_name_output">{{user}}</output>
         <span class="grid-spacer"></span>
         <span class="grid-spacer"></span>
-        {% for key, value in value_dict.items() %}
+        {% for key, val in value_dict.items() %}
             <output id="{{key}}_key_output">{{key}}:</output>
-            <output id="{{key}}_value_output">{{value}}</output>
+            <output id="{{key}}_value_output">{{val}}</output>
             {% if 'role' in key %}
-              <select id="role" name="role">
-                <option value="master">Meister</option>
-                <option value="organizer">Organisator</option>
-                <option value="negotiator">Verkäufer</option>
-                <option value="issuer">Austeiler</option>
+              <select name="{{key}}" id="{{key}}_new_val" required>
+                <option value="master" {% if val == "master" %} selected {% endif %}>Meister</option>
+                <option value="organizer" {% if val == "organizer" %} selected {% endif %}>Organisator</option>
+                <option value="negotiator" {% if val == "negotiator" %} selected {% endif %}>Verkäufer</option>
+                <option value="issuer" {% if val == "issuer" %} selected {% endif %}>Austeiler</option>
               </select>
               <span class="grid-spacer"></span>
             {% elif 'language' in key %}
-              <select name="{{key}} }}" id="{{key}}_new_val" required>
+              <select name="{{key}}" id="{{key}}_new_val" required>
                 <option value="en" {% if val == "en" %} selected {% endif %}>Englisch</option>
                 <option value="de" {% if val == "de" %} selected {% endif %}>Deutsch</option>
               </select>
@@ -43,7 +43,7 @@
         <button type="submit" formaction="/logout" id="{{user}}_logout_btn" name="user_logout" value="{{user}}">Abmelden</button>
         <span class="grid-spacer"></span> 
         <span class="grid-spacer"></span>
-        <button type="submit" formaction="/user_management">Speichern</button>
+        <button type="submit" formaction="/user_management" id="{{user}}_save_btn" name="user_save" value="{{user}}">Speichern</button>
       </form>
       <hr>
     {% endfor %}
@@ -55,8 +55,10 @@
     }
 
     const scrollKey = "scrollPosition:" + window.location.pathname; // window.location.pathname for side spesific scroll position
-    document.getElementById("place-form").addEventListener("submit", () => {
-      window.sessionStorage.setItem(scrollKey, window.scrollY);
+    document.querySelectorAll('form').forEach((form) => {
+      form.addEventListener("submit", () => {
+        window.sessionStorage.setItem(scrollKey, window.scrollY);
+      });
     });
 
     const savedPosition = sessionStorage.getItem(scrollKey);
