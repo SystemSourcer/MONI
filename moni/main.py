@@ -40,8 +40,8 @@ role_dict = {
 
 user_dict = dict()
 
-keywords_dict = {'en':{'order':'Order', 'place':'Place', 'negotiator':'Negotiator', 'organizer':'Preparer', 'message':'Message', 'from':'from'}, 
-                 'de':{'order':'Bestellung', 'place':'Platz', 'negotiator':'Besteller', 'organizer':'Vorbereiter', 'message':'Nachricht', 'from':'von'}
+keywords_dict = {'en':{'order':'Order', 'place':'Place', 'negotiator':'Negotiator', 'organizer':'Preparer', 'message':'Message', 'from':'from', 'to':'to'}, 
+                 'de':{'order':'Bestellung', 'place':'Platz', 'negotiator':'Besteller', 'organizer':'Vorbereiter', 'message':'Nachricht', 'from':'von', 'to':'an'}
                 }
 
 last_subform_dict = dict()
@@ -169,9 +169,9 @@ def print_palce(place, address):
     printer.cut(mode='PART', feed=False)
     printer.close()
 
-def print_message(message, address): #https://python-escpos.readthedocs.io/en/latest/api/escpos.html#escpos.escpos.Escpos.image
+def print_message(sender, recipient, content, address): #https://python-escpos.readthedocs.io/en/latest/api/escpos.html#escpos.escpos.Escpos.image
     """ 
-    Prits a message on the corresponding printer (via category or addres if given)
+    Prits a message on the corresponding printer (via addres)
     """
     keywords = keywords_dict[settings_dict['Language']]
     printer = Network(address)
@@ -179,12 +179,13 @@ def print_message(message, address): #https://python-escpos.readthedocs.io/en/la
     printer.set(align='center', bold = True, custom_size=True, width=2, height=2)
     printer.textln(keywords['message'])
     printer.set(bold=False, custom_size=True, width=1, height=1)
-    printer.textln(keywords['from'] + message['user'])
+    printer.textln(keywords['from'] + sender)
+    printer.textln(keywords['to'] + recipient)
     printer.set(align='left')
     printer.ln(1)
     printer.textln(datetime.now().strftime("%d. %B %Y %H:%M"))
     printer.textln("-" * int(settings_dict['Bon_Row_Chars']))
-    printer.textln(message['content'])
+    printer.textln(content)
     printer.textln("-" * int(settings_dict['Bon_Row_Chars']))
     printer.cut(mode='PART', feed=False)
     printer.close()
@@ -227,11 +228,11 @@ def login_get(request: Request):
 @app.post("/login")
 def login_post(request: Request, role: str = Form(...), user: str = Form(...), password: str = Form(...)):
     
-    if not role in role_dict.keys() or role_dict[role]["password"] != hashlib.sha512((password).encode()).hexdigest(): return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "Invalid passwort (for selected role)"})
+    if not role in role_dict.keys() or role_dict[role]["password"] != hashlib.sha512((password).encode()).hexdigest(): return templates.TemplateResponse(request, f"{user_dict[user]['language']}/login.html", {"error": "Invalid passwort (for selected role)"})
     
-    if role == 'issuer' and not settings_dict["issuer"]: return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "Issuer is not activated..."})
+    if role == 'issuer' and not settings_dict["issuer"]: return templates.TemplateResponse(request, f"{user_dict[user]['language']}/login.html", {"error": "Issuer is not activated..."})
 
-    if user in user_dict.keys(): return templates.TemplateResponse(request, f"{settings_dict['Language']}/login.html", {"error": "User is already loged in..."})
+    if user in user_dict.keys(): return templates.TemplateResponse(request, f"{user_dict[user]['language']}/login.html", {"error": "User is already loged in..."})
     
     else: user_dict[user] = {'login':datetime.now().strftime("%d.%m.%Y %H:%M:%S"), 'session_id':str(uuid.uuid4()), 'role':role, 'language':settings_dict['Language']} # create a key and a dict as Value for the user
 
@@ -263,7 +264,7 @@ def dashboard(request: Request):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard") 
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/dashboard.html", {"role": user_dict[user]['role'], "user": user, "inventory":inventory, "store":store, "settings": settings_dict})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/dashboard.html", {"role": user_dict[user]['role'], "user": user, "inventory":inventory, "store":store, "settings": settings_dict})
 
 @app.post("/dashboard")
 async def dashboard_post(request: Request):
@@ -289,7 +290,7 @@ def place_management(request: Request):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/place_management.html", {"place_dict": place_dict})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/place_management.html", {"place_dict": place_dict})
 
 @app.post("/place_management") 
 async def place_management_post(request: Request, place: str = Form(...)):
@@ -311,7 +312,7 @@ def user_management(request: Request):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/user_management.html", {"user_dict": user_dict})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/user_management.html", {"user_dict": user_dict})
 
 @app.post("/user_management")
 async def user_management_post(request: Request):
@@ -358,7 +359,7 @@ def settings(request: Request):
     for key in del_key_list:
         del [settings_dict[key]]
 
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/settings.html", {"settings": settings_dict})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/settings.html", {"settings": settings_dict})
 
 @app.post("/settings")
 async def settings_post(request: Request):
@@ -394,7 +395,7 @@ def printer(request: Request):
     if printer_list:
         return templates.TemplateResponse(request,f"{settings_dict['Language']}/printer.html", {"printers": printer_list})
     else:
-        return templates.TemplateResponse(request, f"{settings_dict['Language']}/printer.html", {"error": "Bon printing is not activated..."})
+        return templates.TemplateResponse(request, f"{user_dict[user]['language']}/printer.html", {"error": "Bon printing is not activated..."})
 
 @app.post("/printer")
 async def post_printer(request: Request):
@@ -420,14 +421,14 @@ def balance_sheet(request: Request):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/balance_sheet.html", {"flow_log": flow_log, "inventory": inventory, "store":store})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/balance_sheet.html", {"flow_log": flow_log, "inventory": inventory, "store":store})
 
 @app.get("/input")
 def input(request: Request):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/input.html", {"inventory": inventory})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/input.html", {"inventory": inventory})
 
 @app.post("/input")
 async def input_post(request: Request):
@@ -480,7 +481,7 @@ def production(request: Request):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/production.html", {"inventory": inventory, "store":store})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/production.html", {"inventory": inventory, "store":store})
 
 @app.post("/production")
 async def production_post(request: Request):
@@ -529,7 +530,7 @@ def set_stock(request: Request, compartment: str):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/set_stock.html", {"assortment": inventory[compartment]})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/set_stock.html", {"assortment": inventory[compartment]})
 
 @app.post("/set_stock") 
 async def set_stock_post(request: Request):
@@ -566,7 +567,7 @@ def set_value(request: Request, compartment: str):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/set_value.html", {"assortment": inventory[compartment]})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/set_value.html", {"assortment": inventory[compartment]})
 
 @app.post("/set_value") 
 async def set_value_post(request: Request):
@@ -593,7 +594,7 @@ def set_price(request: Request, category: str):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/set_price.html", {"assortment": store[category]})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/set_price.html", {"assortment": store[category]})
 
 @app.post("/set_price") 
 async def set_price_post(request: Request):
@@ -620,7 +621,7 @@ def output_category(request: Request):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/output_category.html", {"store": store, "settings": settings_dict})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/output_category.html", {"store": store, "settings": settings_dict})
 
 @app.post("/output_category")
 async def output_category_post(request: Request):
@@ -664,7 +665,7 @@ def output(request: Request, categories: str ):
             if len(prepare_order_key_list) >= 3: break
 
     prepare_order_list = [order_history[key] for key in prepare_order_key_list]
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/output.html", {"form_uuid":str(uuid.uuid4()), "category_list":category_list, "store": store, "prepare_order_key_list":prepare_order_key_list, "prepare_order_list": prepare_order_list, "settings": settings_dict})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/output.html", {"form_uuid":str(uuid.uuid4()), "category_list":category_list, "store": store, "prepare_order_key_list":prepare_order_key_list, "prepare_order_list": prepare_order_list, "settings": settings_dict})
 
 @app.post("/output")
 async def output_post(request: Request):
@@ -734,7 +735,7 @@ def check(request: Request):
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
 
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/check_output.html", {"last_form": last_subform_dict[user]})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/check_output.html", {"last_form": last_subform_dict[user]})
 
 @app.post("/check_output")
 async def post_check(request: Request):
@@ -785,7 +786,7 @@ def order_place(request: Request):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/order_place.html", {"place_dict": place_dict})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/order_place.html", {"place_dict": place_dict})
 
 @app.post("/order_place") 
 async def order_place_post(request: Request, place: str = Form(...)):
@@ -872,7 +873,7 @@ def check(request: Request):
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
 
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/check_order.html", {"last_form": last_subform_dict[user]})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/check_order.html", {"last_form": last_subform_dict[user]})
 
 @app.post("/check_order")
 async def post_check(request: Request):
@@ -910,7 +911,7 @@ def issue(request:Request):
     with open("/workspace/data/order_history.json", "w", encoding="utf-8") as order_hisotry_file:
         json.dump(order_history, order_hisotry_file, ensure_ascii=False, indent=2)
 
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/issue.html", {"issue_order_key_list":issue_order_key_list, "issue_order_list": issue_order_list})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/issue.html", {"issue_order_key_list":issue_order_key_list, "issue_order_list": issue_order_list})
 
 @app.post("/issue")
 async def issue_post(request: Request):
@@ -949,17 +950,48 @@ def message(request: Request):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/message.html")
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/message.html", {'user':user, "recipients": user_dict.keys()})
+
+@app.post("/message")
+async def message_post(request: Request):
+    user, checked, access_checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
+    if not access_checked: return RedirectResponse(url="/dashboard")
+
+    form = await request.form()
+    sender = form.get('sender')
+    recipient = form.get('recipient')
+    content = form.get('message')
+   
+    address = settings_dict[f'Printer-{user_dict[recipient]['categorys'][0]}']
+    
+    print_message(sender,recipient,content,address)
+
+    response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
+    return response
 
 @app.get("/user_info")
 def user_info(request: Request):
     user, checked, access_checked = sec_check(request)
     if not checked: return RedirectResponse(url="/login")
     if not access_checked: return RedirectResponse(url="/dashboard")
-    return templates.TemplateResponse(request, f"{settings_dict['Language']}/user_info.html", {"info": user_dict[user]})
+    return templates.TemplateResponse(request, f"{user_dict[user]['language']}/user_info.html", {'user':user, "info": user_dict[user]})
 
+@app.post("/user_info")
+async def user_info_post(request: Request):
+    user, checked, access_checked = sec_check(request)
+    if not checked: return RedirectResponse(url="/login")
+    if not access_checked: return RedirectResponse(url="/dashboard")
 
+    form = await request.form()
+    user_to_save = form.get("user_save")
+    for field_name, field_content in form.items():
+        if 'save' not in field_name:
+            print(f"New setting for user {user_to_save}:{field_name} = {field_content}")
+            user_dict[user_to_save][field_name] = field_content
 
+    response = RedirectResponse(url="/user_info", status_code=status.HTTP_303_SEE_OTHER)
+    return response
 
 
 
