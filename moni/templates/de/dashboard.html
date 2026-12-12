@@ -14,7 +14,7 @@
       <img src="/static/images/qrcode.png" style="width: 120px;" />
     </div>
     <div class="icon-dark" onclick="setDMode()"><h1>Dark<h1></div>
-    <h1>Hallo {{ user }} ({{ role }})</h1>
+    <h1>Hallo {{ user }}</h1>
     <p>Folgende Funktionen stehen zur Verfügung:</p>
     <form class="button-grid">
       {% if role == "master" %}
@@ -32,7 +32,7 @@
       {% if role == "negotiator" or role == "master" %}
         <button type="button" onclick="window.location.href='/order_place'">Bestellung</button>
       {% endif %}
-      {% if settings['Issuer'] == 'Yes' %}
+      {% if settings['Issuer'] == 'On' %}
         <button type="button" onclick="window.location.href='/issue'">Austragen</button>
       {% endif %}
       <button type="button" onclick="window.location.href='/message'">Nachricht</button>
@@ -82,7 +82,7 @@
           {% if (role == "organizer") or role == "master" %}
             <span class="grid-spacer"></span>
             <span class="grid-spacer"></span>
-            <button type="submit" name="task" value="Set_Price">Wert setzen</button>
+            <button type="submit" name="task" value="Set_Price">Preis setzen</button>
           {% endif %}
         </form>
         <table>
